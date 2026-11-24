@@ -104,7 +104,8 @@ describe.skipIf(SKIP_E2E)("create-gmacko-app E2E", () => {
 
       const result = await runCli({
         appName,
-        flags: ["--yes", "--no-git"],
+        // ForgeGraph is opt-in; the forge:* smoke tests below need it.
+        flags: ["--yes", "--no-git", "--forgegraph"],
         cwd: tempDir,
         timeout: 600000, // 10 minutes for clone + install
       });
@@ -384,7 +385,7 @@ describe.skipIf(SKIP_E2E)("create-gmacko-app E2E", () => {
           "--no-git",
           "--saas-bootstrap",
           "--integrations",
-          "sentry,posthog,stripe,revenuecat,notifications,email,storage",
+          "sentry,dataflare,stripe,revenuecat,notifications,email,storage",
           "--email-provider",
           "resend",
         ],
@@ -504,6 +505,7 @@ describe.skipIf(SKIP_E2E)("create-gmacko-app E2E", () => {
           "--no-mobile",
           "--prune",
           "--operator-lane",
+          "--forgegraph",
           "--package-scope",
           "@mycompany",
           "--integrations",

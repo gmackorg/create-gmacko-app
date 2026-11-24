@@ -1,0 +1,59 @@
+[
+  {
+    "lane": "internal",
+    "environment": {
+      "APP_VARIANT": "preview",
+      "API_URL": "https://staging-api.yourapp.com",
+      "SENTRY_DSN": "",
+      "SENTRY_ORG": "",
+      "SENTRY_PROJECT": "",
+      "PREFLIGHT_URL": "https://preflight.forgegraf.com",
+      "PREFLIGHT_APP_ID": "",
+      "PREFLIGHT_PUSH_REGISTER_KEY": "",
+      "PREFLIGHT_OTA_URL": "https://preflight.forgegraf.com/api/preflight/v1/ota/gmacko",
+      "EXPO_PUBLIC_DATAFLARE_PROJECT": ""
+    },
+    "secretEnvironmentKeys": [],
+    "androidGradleTask": "bundleRelease",
+    "versionSource": "preflight",
+    "appDirectory": "apps/expo"
+  },
+  {
+    "lane": "beta",
+    "environment": {
+      "APP_VARIANT": "production",
+      "API_URL": "https://api.yourapp.com",
+      "SENTRY_DSN": "",
+      "SENTRY_ORG": "",
+      "SENTRY_PROJECT": "",
+      "PREFLIGHT_URL": "https://preflight.forgegraf.com",
+      "PREFLIGHT_APP_ID": "",
+      "PREFLIGHT_PUSH_REGISTER_KEY": "",
+      "PREFLIGHT_OTA_URL": "https://preflight.forgegraf.com/api/preflight/v1/ota/gmacko",
+      "EXPO_PUBLIC_DATAFLARE_PROJECT": ""
+    },
+    "secretEnvironmentKeys": [],
+    "androidGradleTask": "bundleRelease",
+    "versionSource": "preflight",
+    "appDirectory": "apps/expo"
+  },
+  {
+    "lane": "store",
+    "environment": {
+      "APP_VARIANT": "production",
+      "API_URL": "https://api.yourapp.com",
+      "SENTRY_DSN": "",
+      "SENTRY_ORG": "",
+      "SENTRY_PROJECT": "",
+      "PREFLIGHT_URL": "https://preflight.forgegraf.com",
+      "PREFLIGHT_APP_ID": "",
+      "PREFLIGHT_PUSH_REGISTER_KEY": "",
+      "PREFLIGHT_OTA_URL": "https://preflight.forgegraf.com/api/preflight/v1/ota/gmacko",
+      "EXPO_PUBLIC_DATAFLARE_PROJECT": ""
+    },
+    "secretEnvironmentKeys": [],
+    "androidGradleTask": "bundleRelease",
+    "versionSource": "preflight",
+    "appDirectory": "apps/expo"
+  }
+]

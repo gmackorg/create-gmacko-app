@@ -67,19 +67,8 @@ function getObservabilityConfig(): ObservabilityConfig {
     Constants.expoConfig?.extra?.SENTRY_DSN ??
     getSentryDsnForEnvironment(environment);
 
-  const posthogKey =
-    Constants.expoConfig?.extra?.POSTHOG_KEY ??
-    getPosthogKeyForEnvironment(environment);
-
-  const posthogHost =
-    Constants.expoConfig?.extra?.POSTHOG_HOST ??
-    process.env.EXPO_PUBLIC_POSTHOG_HOST ??
-    "https://us.i.posthog.com";
-
   return {
     sentryDsn,
-    posthogKey,
-    posthogHost,
     preflight: getPreflightConfig(),
   };
 }
@@ -127,27 +116,20 @@ function getSentryDsnForEnvironment(
   }
 }
 
-function getPosthogKeyForEnvironment(
-  environment: AppEnvironment,
-): string | undefined {
-  switch (environment) {
-    case "production":
-      return (
-        process.env.EXPO_PUBLIC_POSTHOG_KEY_PROD ??
-        process.env.EXPO_PUBLIC_POSTHOG_KEY
-      );
-    case "preview":
-      return (
-        process.env.EXPO_PUBLIC_POSTHOG_KEY_STAGING ??
-        process.env.EXPO_PUBLIC_POSTHOG_KEY
-      );
-    case "development":
-    default:
-      return (
-        process.env.EXPO_PUBLIC_POSTHOG_KEY_DEV ??
-        process.env.EXPO_PUBLIC_POSTHOG_KEY
-      );
-  }
+/**
+ * Dataflare settings (analytics and feature flags).
+ * `EXPO_PUBLIC_DATAFLARE_PROJECT` is the same project id as the web app;
+ * unset leaves analytics off, which is the template's default (it has no
+ * project of its own). `EXPO_PUBLIC_DATAFLARE_HOST` is the collector
+ * (default https://observe.gmac.io). `EXPO_PUBLIC_DATAFLARE=off` is the
+ * kill switch.
+ */
+export function getDataflareEnv() {
+  return {
+    project: process.env.EXPO_PUBLIC_DATAFLARE_PROJECT,
+    host: process.env.EXPO_PUBLIC_DATAFLARE_HOST,
+    killSwitch: process.env.EXPO_PUBLIC_DATAFLARE,
+  };
 }
 
 export function getEnvConfig(): EnvironmentConfig {

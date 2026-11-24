@@ -1,0 +1,31 @@
+{
+  "name": "@gmacko/foundry",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Desired-state core for create-gmacko-app: AppSpec, capability registry, resolve and reconcile. Bundled into the CLI; never published or shipped in generated apps.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "license": "MIT",
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "format": "biome check .",
+    "lint": "oxlint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@gmacko/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -89,8 +89,8 @@ Example:
 ```typescript
 import { integrations } from "@gmacko/config";
 
-if (integrations.posthog) {
-  // Initialize PostHog
+if (integrations.dataflare) {
+  // Dataflare analytics + flags are wired (initAnalytics in apps/web/src/client.tsx)
 }
 ```
 

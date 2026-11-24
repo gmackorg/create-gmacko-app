@@ -21,8 +21,8 @@
         in {
           default = pkgs.mkShell {
             packages = [
-              pkgs.nodejs_22
-              pkgs.pnpm_10
+              pkgs.nodejs_26
+              pkgs.pnpm_12
               pkgs.git
             ];
 

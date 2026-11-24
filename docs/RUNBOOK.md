@@ -245,10 +245,11 @@ moving cold tables out) well before that — D1 has no online resize.
   - Error rate threshold (>1% of requests)
   - Performance regression (p95 latency >2x baseline)
 
-### Analytics (PostHog)
-- **Dashboard**: https://app.posthog.com
+### Analytics and feature flags (Dataflare)
+- **Dashboard**: your Dataflare host (e.g. https://observe.gmac.io), project = `VITE_DATAFLARE_PROJECT`
 - Track feature adoption, funnel conversion, user retention
-- Feature flags integration for gradual rollouts
+- Feature flags and experiments for gradual rollouts (`POST /api/flags`, `npx dataflare-cli flags set`)
+- Kill switch without a code change: `VITE_DATAFLARE=off` (web build) / `EXPO_PUBLIC_DATAFLARE=off` (mobile build)
 
 ### Uptime Monitoring
 - Health endpoint: `/api/health/ready`; ForgeGraph polls `/.well-known/forge-health` (`.forgegraph.yaml`)

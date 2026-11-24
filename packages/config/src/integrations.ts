@@ -40,7 +40,12 @@ export const integrations = {
   // Preflight crash/error reporter — dual-reports client crashes alongside
   // Sentry. No-ops at runtime when the app id / ingest key are unset.
   preflight: true,
-  posthog: true,
+  // Product analytics and feature flags: Dataflare (observe.gmac.io, or the
+  // app's own). It captures nothing until its env is set (VITE_DATAFLARE_HOST
+  // + VITE_DATAFLARE_PROJECT on web, DATAFLARE_PROJECT on the Worker,
+  // EXPO_PUBLIC_DATAFLARE_PROJECT on mobile); VITE_DATAFLARE=off and
+  // EXPO_PUBLIC_DATAFLARE=off are the runtime kill switches.
+  dataflare: true,
   forgegraph: false,
   stripe: false,
   revenuecat: false,
@@ -105,7 +110,7 @@ export type PlatformPrimitives = typeof platformPrimitives;
 
 export const isSentryEnabled = () => integrations.sentry;
 export const isPreflightEnabled = () => integrations.preflight;
-export const isPostHogEnabled = () => integrations.posthog;
+export const isDataflareEnabled = () => integrations.dataflare;
 export const isStripeEnabled = () => integrations.stripe;
 export const isRevenueCatEnabled = () => integrations.revenuecat;
 export const isNotificationsEnabled = () => integrations.notifications;

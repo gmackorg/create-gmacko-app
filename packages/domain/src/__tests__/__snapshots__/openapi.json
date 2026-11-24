@@ -112,7 +112,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PostEncoded_1"
+                    "$ref": "#/components/schemas/PostEncoded"
                   }
                 }
               }
@@ -150,7 +150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostEncoded_1"
+                  "$ref": "#/components/schemas/PostEncoded"
                 }
               }
             }
@@ -221,7 +221,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostEncoded_1"
+                  "$ref": "#/components/schemas/PostEncoded"
                 }
               }
             }
@@ -602,7 +602,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/WorkspaceInviteEncoded_1"
+                    "$ref": "#/components/schemas/WorkspaceInviteEncoded"
                   }
                 }
               }
@@ -660,7 +660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceInviteEncoded_1"
+                  "$ref": "#/components/schemas/WorkspaceInviteEncoded"
                 }
               }
             }
@@ -1788,7 +1788,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[+-]?\\d*\\.?\\d+(?:[Ee][+-]?\\d+)?$"
+              "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
             },
             "required": false
           },
@@ -1797,7 +1797,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[+-]?\\d*\\.?\\d+(?:[Ee][+-]?\\d+)?$"
+              "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
             },
             "required": false
           }
@@ -3913,7 +3913,6 @@
           },
           "expiresInDays": {
             "type": "integer",
-            "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "exclusiveMinimum": 0
           }
@@ -4110,7 +4109,7 @@
         ],
         "additionalProperties": false
       },
-      "WorkspaceInviteEncoded_1": {
+      "WorkspaceInviteEncoded": {
         "type": "object",
         "properties": {
           "id": {
@@ -4424,18 +4423,14 @@
                     "value": {
                       "anyOf": [
                         {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
                           ]
                         },
                         {
@@ -4746,7 +4741,7 @@
         ],
         "additionalProperties": false
       },
-      "PostEncoded_1": {
+      "PostEncoded": {
         "type": "object",
         "properties": {
           "id": {

@@ -79,7 +79,8 @@ if [ -f "$ROOT_DIR/.forgegraph.yaml" ]; then
     warn ".forgegraph.yaml still has placeholder ForgeGraph values; update server, domains, and stage node IDs before deploying"
   fi
 else
-  warn ".forgegraph.yaml is missing; ForgeGraph deployment metadata has not been configured"
+  # ForgeGraph is opt-in (create-gmacko-app --forgegraph).
+  ok "ForgeGraph not enabled (no .forgegraph.yaml); deploy with pnpm deploy:<stage>"
 fi
 
 if command -v jj >/dev/null 2>&1; then
@@ -90,7 +91,7 @@ fi
 
 if command -v forge >/dev/null 2>&1; then
   ok "ForgeGraph CLI available"
-else
+elif [ -f "$ROOT_DIR/.forgegraph.yaml" ]; then
   warn "ForgeGraph CLI (forge) not installed; install @forgegraph/cli or use forge from ../ForgeGraph for deploy workflows"
 fi
 
@@ -131,7 +132,7 @@ fi
 
 echo ""
 echo "Checking shared platform primitives..."
-ok "Feature flags: local scaffolding with room for PostHog migration later"
+ok "Feature flags: local scaffolding (@gmacko/flags) plus Dataflare remote flags (@gmacko/analytics)"
 ok "Background jobs: local queue hooks scaffolded for email, billing, and metering work"
 ok "Rate limits: auth, contact, signup, API keys, and operator API guards are scaffolded"
 ok "Compliance export hooks: data export and deletion hooks are scaffolded"

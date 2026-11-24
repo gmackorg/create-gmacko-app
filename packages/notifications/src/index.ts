@@ -2,10 +2,17 @@ import { integrations } from "@gmacko/config";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
 
-export interface NotificationConfig {
-  projectId?: string;
-}
+import { createPushRegistrar } from "./preflight-registration";
+
+export {
+  apnsEnvironmentFor,
+  buildDeviceRegistration,
+  type PreflightPushSettings,
+  type PushRegistrationOptions,
+  readPreflightPushSettings,
+} from "./preflight-registration";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -17,49 +24,24 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function registerForPushNotifications(
-  config?: NotificationConfig,
-): Promise<string | null> {
-  if (!integrations.notifications) {
-    return null;
-  }
+// Native push through Preflight (docs/mobile/preflight-release.md): the
+// device's APNs/FCM token is registered with the app's public `pfpr_` key
+// from app.config extra; the backend sends with `@gmacko/notifications/server`.
+const registrar = createPushRegistrar({
+  enabled: integrations.notifications,
+  isDevice: Device.isDevice,
+  platformOS: Platform.OS,
+  expoConfig: Constants.expoConfig,
+  notifications: Notifications,
+  androidDefaultImportance: Notifications.AndroidImportance.DEFAULT,
+});
 
-  if (!Device.isDevice) {
-    console.warn("Push notifications only work on physical devices");
-    return null;
-  }
-
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
-
-  if (existingStatus !== Notifications.PermissionStatus.GRANTED) {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-
-  if (finalStatus !== Notifications.PermissionStatus.GRANTED) {
-    console.warn("Push notification permission not granted");
-    return null;
-  }
-
-  const projectId =
-    config?.projectId ??
-    Constants.expoConfig?.extra?.eas?.projectId ??
-    Constants.easConfig?.projectId;
-
-  if (!projectId) {
-    console.error("No project ID found for push notifications");
-    return null;
-  }
-
-  try {
-    const token = await Notifications.getExpoPushTokenAsync({ projectId });
-    return token.data;
-  } catch (error) {
-    console.error("Failed to get push token:", error);
-    return null;
-  }
-}
+/** Register this device's native token with Preflight; returns the token. */
+export const registerForPushNotifications = registrar.register;
+/** Detach a token from Preflight (sign-out). */
+export const unregisterPushToken = registrar.unregister;
+/** Re-register when the OS rotates the token. */
+export const addPushTokenRefreshListener = registrar.addRefreshListener;
 
 export async function scheduleLocalNotification(
   title: string,

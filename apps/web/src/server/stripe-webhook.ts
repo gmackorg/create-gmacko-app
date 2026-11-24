@@ -3,7 +3,10 @@
  * signing secret, dedupes it on `event.id`, and acknowledges it. The event is
  * logged by type; the template ships no billing side effects (those arrive
  * with the billing layer), so a verified event is a 200 `{ received: true,
- * type }`.
+ * type }`. The one thing it does with an event is analytics: a subscription
+ * that became active is a `subscription_activated` event
+ * (`subscriptionActivatedEvent`), sent through `options.capture`, which can
+ * never fail the delivery.
  *
  * Verification says the delivery is genuine; it does not say it is new.
  * Stripe delivers webhooks at least once, so `options.events` (the D1 ledger
@@ -16,7 +19,13 @@
  * and apps/web/fault/stripe-webhook.fault.ts can drive it under injected
  * delivery and D1 faults.
  */
-import { constructWebhookEvent, WebhookSignatureError } from "@gmacko/payments";
+import {
+  constructWebhookEvent,
+  type Stripe,
+  WebhookSignatureError,
+} from "@gmacko/payments";
+
+import type { ServerEvent } from "~/lib/analytics";
 
 /**
  * The promise-shaped view of `@gmacko/api`'s `WebhookEvents` ledger, so this
@@ -39,10 +48,81 @@ export interface StripeWebhookOptions {
    * that `onEvent` runs once per *delivery*, not once per event.
    */
   readonly events?: StripeWebhookLedger | undefined;
+  /** The verified event, once per claimed delivery. */
   readonly onEvent?:
-    | ((type: string, id: string) => void | Promise<void>)
+    | ((event: Stripe.Event) => void | Promise<void>)
     | undefined;
+  /**
+   * Sends the delivery's analytics event, if it has one. Best effort: a
+   * throw or a rejection is swallowed, the delivery is still acknowledged.
+   * runtime.ts passes `DataflareCapture` scheduled on `Background`.
+   */
+  readonly capture?: ((event: ServerEvent) => void | Promise<void>) | undefined;
 }
+
+const customerId = (subscription: Stripe.Subscription): string =>
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `customer` is Stripe's own expandable-field union (id | object), already parsed by `constructWebhookEvent`; a webhook payload carries the id, an expanded fetch the object.
+  typeof subscription.customer === "string"
+    ? subscription.customer
+    : subscription.customer.id;
+
+/**
+ * `subscription_activated` for a subscription that just became active, with
+ * the deterministic id `stripe:<event.id>` (a redelivery sends the same id):
+ *
+ * - `customer.subscription.created` whose status is `active`;
+ * - `customer.subscription.updated` whose status is `active` now AND whose
+ *   `previous_attributes.status` says it was something else. An update that
+ *   did not touch the status (a renewal, a metadata edit) is not one.
+ *
+ * Anything else (incl. a created `incomplete`/`trialing`) is `null`. The
+ * person is the Stripe customer id: opaque, never an email.
+ */
+export const subscriptionActivatedEvent = (
+  event: Stripe.Event,
+): ServerEvent | null => {
+  if (event.type === "customer.subscription.created") {
+    const subscription = event.data.object;
+    if (subscription.status !== "active") return null;
+    return {
+      event: "subscription_activated",
+      id: `stripe:${event.id}`,
+      distinctId: customerId(subscription),
+      props: { transition: "created" },
+    };
+  }
+  if (event.type === "customer.subscription.updated") {
+    const subscription = event.data.object;
+    const previous = event.data.previous_attributes?.status;
+    if (
+      subscription.status !== "active" ||
+      previous === undefined ||
+      previous === "active"
+    ) {
+      return null;
+    }
+    return {
+      event: "subscription_activated",
+      id: `stripe:${event.id}`,
+      distinctId: customerId(subscription),
+      props: { transition: "updated" },
+    };
+  }
+  return null;
+};
+
+const captureQuietly = async (
+  capture: StripeWebhookOptions["capture"],
+  event: Stripe.Event,
+): Promise<void> => {
+  const analytics = capture ? subscriptionActivatedEvent(event) : null;
+  if (!capture || !analytics) return;
+  try {
+    await capture(analytics);
+  } catch {
+    // Analytics never decides whether Stripe redelivers.
+  }
+};
 
 /** The three bodies this endpoint answers with. */
 type WebhookResponseBody =
@@ -63,7 +143,7 @@ export const handleStripeWebhook = async (
     return json(503, { error: "webhook not configured" });
   }
   const payload = await request.text();
-  let event: { readonly id: string; readonly type: string };
+  let event: Stripe.Event;
   try {
     event = await constructWebhookEvent(
       payload,
@@ -84,7 +164,8 @@ export const handleStripeWebhook = async (
   if (claim === "duplicate") {
     return json(200, { received: true, type: event.type });
   }
-  await options.onEvent?.(event.type, event.id);
+  await options.onEvent?.(event);
+  await captureQuietly(options.capture, event);
   await options.events?.complete(event.id);
   return json(200, { received: true, type: event.type });
 };

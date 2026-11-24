@@ -6,7 +6,8 @@ import fs from "fs-extra";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const TEMPLATE_REPO = path.resolve(__dirname, "../../../../");
+/** The repo root: runCli() scaffolds from this local copy of the template. */
+export const TEMPLATE_REPO = path.resolve(__dirname, "../../../../");
 
 export interface ScaffoldOptions {
   appName?: string;
@@ -31,15 +32,17 @@ const CLI_PACKAGE_ROOT = path.resolve(__dirname, "..", "..");
 let cliBuilt = false;
 
 /**
- * Build the CLI (dist/index.js) that the scaffold/e2e suites spawn via runCli().
- *
- * turbo's `test` task only dependsOn `^build` (upstream workspace deps) and this
- * package has none, so nothing builds the CLI before its tests run. Without this,
- * every runCli() spawns a missing dist/index.js and exits 1 (the whole scaffold
- * suite failed this way). Runs once per vitest process; tsup is ~0.5s.
+ * Make sure the CLI (dist/index.js) that the scaffold/e2e suites spawn via
+ * runCli() exists. The vitest globalSetup (global-setup.ts) builds it once
+ * before any file runs; this only builds when it is still missing (a file run
+ * outside those configs). It never rebuilds an existing dist: tsup's
+ * `clean: true` would empty it under a parallel worker that is spawning it.
  */
 export function ensureCliBuilt(): void {
-  if (cliBuilt) return;
+  if (cliBuilt || fs.existsSync(getCliPath())) {
+    cliBuilt = true;
+    return;
+  }
   execSync("pnpm build", { cwd: CLI_PACKAGE_ROOT, stdio: "pipe" });
   cliBuilt = true;
 }
@@ -267,11 +270,6 @@ AUTH_GITHUB_SECRET="test-github-client-secret"
 AUTH_GOOGLE_ID="test-google-client-id"
 AUTH_GOOGLE_SECRET="test-google-client-secret"
 BYPASS_MAGIC_LINK="true"
-VITE_POSTHOG_HOST="https://us.i.posthog.com"
-EXPO_PUBLIC_POSTHOG_HOST="https://us.i.posthog.com"
-EXPO_PUBLIC_POSTHOG_KEY_DEV="phc_test_dev"
-EXPO_PUBLIC_POSTHOG_KEY_STAGING="phc_test_staging"
-EXPO_PUBLIC_POSTHOG_KEY_PROD="phc_test_prod"
 EXPO_PUBLIC_SENTRY_DSN_DEV="https://test@example.ingest.sentry.io/123"
 EXPO_PUBLIC_SENTRY_DSN_STAGING="https://test@example.ingest.sentry.io/456"
 EXPO_PUBLIC_SENTRY_DSN_PROD="https://test@example.ingest.sentry.io/789"
@@ -318,7 +316,7 @@ export const EXPECTED_FILES = {
   ],
   withMobile: ["apps/expo/package.json", "apps/expo/app.config.ts"],
   withSentry: ["packages/monitoring/package.json"],
-  withPosthog: ["packages/analytics/package.json"],
+  withAnalytics: ["packages/analytics/package.json"],
   withAi: [
     ".opencode",
     "opencode.json",
@@ -338,3 +336,129 @@ export const EXPECTED_FILES = {
     ".dockerignore",
   ],
 } as const;
+
+/** The dependency fields of a workspace `package.json` this suite reads. */
+interface WorkspacePackage {
+  name?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+
+/**
+ * Every workspace manifest of a generated app: the root plus each directory
+ * `pnpm-workspace.yaml`'s `packages` globs name (`dir/*` or a plain path).
+ */
+export function workspaceManifests(
+  appPath: string,
+): Array<{ path: string; manifest: WorkspacePackage }> {
+  const found: Array<{ path: string; manifest: WorkspacePackage }> = [];
+  const add = (relativeDir: string) => {
+    const file = path.join(appPath, relativeDir, "package.json");
+    if (!fs.existsSync(file)) return;
+    found.push({
+      path: path.posix.join(relativeDir, "package.json"),
+      manifest: fs.readJsonSync(file),
+    });
+  };
+  add("");
+  const workspace = fs.readFileSync(
+    path.join(appPath, "pnpm-workspace.yaml"),
+    "utf-8",
+  );
+  const block = /^packages:\n((?:[ \t]+-[^\n]*\n)+)/m.exec(workspace);
+  const globs = (block?.[1] ?? "")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^\s*-\s*/, "")
+        .replace(/["']/g, "")
+        .trim(),
+    )
+    .filter(Boolean);
+  for (const glob of globs) {
+    if (!glob.endsWith("/*")) {
+      add(glob);
+      continue;
+    }
+    const base = glob.slice(0, -2);
+    const dir = path.join(appPath, base);
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir).sort()) {
+      add(path.posix.join(base, entry));
+    }
+  }
+  return found;
+}
+
+/**
+ * `workspace:` dependencies that name a package the scaffold does not have.
+ * Each one fails `pnpm install` with ERR_PNPM_WORKSPACE_PKG_NOT_FOUND.
+ */
+export function danglingWorkspaceDeps(appPath: string): string[] {
+  const manifests = workspaceManifests(appPath);
+  const names = new Set(
+    manifests.flatMap(({ manifest }) => (manifest.name ? [manifest.name] : [])),
+  );
+  const dangling: string[] = [];
+  for (const { path: file, manifest } of manifests) {
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const [dep, spec] of Object.entries(manifest[field] ?? {})) {
+        if (spec.startsWith("workspace:") && !names.has(dep)) {
+          dangling.push(`${file} ${field}: ${dep}`);
+        }
+      }
+    }
+  }
+  return dangling;
+}
+
+/**
+ * `patchedDependencies` entries (pnpm-workspace.yaml or the root
+ * package.json's `pnpm` field) whose package no workspace manifest depends
+ * on, or whose patch file is missing. pnpm fails the install on either
+ * (ERR_PNPM_UNUSED_PATCH, ENOENT).
+ */
+export function unusedPatchedDependencies(appPath: string): string[] {
+  const patches: Array<[string, string]> = [];
+  const workspace = fs.readFileSync(
+    path.join(appPath, "pnpm-workspace.yaml"),
+    "utf-8",
+  );
+  const block = /^patchedDependencies:\n((?:[ \t]+[^\n]*\n?)+)/m.exec(
+    workspace,
+  );
+  for (const line of (block?.[1] ?? "").split("\n")) {
+    const entry =
+      /^\s+["']?([^"':\s][^"']*?)["']?:\s*["']?([^"'\s]+)["']?\s*$/.exec(line);
+    if (entry?.[1] && entry[2]) patches.push([entry[1], entry[2]]);
+  }
+  const rootPackage: {
+    pnpm?: { patchedDependencies?: Record<string, string> };
+  } = fs.readJsonSync(path.join(appPath, "package.json"));
+  patches.push(...Object.entries(rootPackage.pnpm?.patchedDependencies ?? {}));
+
+  const deps = new Set(
+    workspaceManifests(appPath).flatMap(({ manifest }) =>
+      DEPENDENCY_FIELDS.flatMap((field) => Object.keys(manifest[field] ?? {})),
+    ),
+  );
+  const unused: string[] = [];
+  for (const [key, file] of patches) {
+    const at = key.lastIndexOf("@");
+    const name = at > 0 ? key.slice(0, at) : key;
+    if (!deps.has(name))
+      unused.push(`${key}: no workspace package depends on ${name}`);
+    if (!fs.existsSync(path.join(appPath, file)))
+      unused.push(`${key}: ${file} is missing`);
+  }
+  return unused;
+}

@@ -72,7 +72,7 @@ Use these labels literally when describing an integration on the web lane:
 | Integration | Web lane (TanStack Start + Effect on Workers) | How |
 | --- | --- | --- |
 | Sentry | stable | `@sentry/cloudflare` `withSentry` around the Worker (`SENTRY_DSN`); `@sentry/react` in the browser (`VITE_SENTRY_DSN`) |
-| PostHog | stable | browser SDK via `@gmacko/analytics` (`VITE_POSTHOG_KEY`) |
+| Dataflare | stable (default) | `@gmacko/analytics` facade and feature flags: `dataflare-web` in the browser (`VITE_DATAFLARE_HOST`/`_PROJECT`, kill switch `VITE_DATAFLARE=off`), `DataflareCapture` on the Worker, the CREA-9 client on Expo with flags from `/f`; off when unset. PostHog was removed (CREA-15, `packages/analytics/PORTING.md`) |
 | Stripe | stable | `POST /api/webhooks/stripe` through `@gmacko/payments` (SubtleCrypto signature check, fetch HTTP client) |
 | Email | stable | Resend through `@gmacko/email` (`RESEND_BASE_URL` overridable for emulate) |
 | OTLP telemetry | stable | `@gmacko/telemetry` over `effect/observability`, flushed on `waitUntil` |
@@ -97,7 +97,7 @@ Keep generated guidance honest. If a capability is only scaffolded as a hook or 
 Current mobile DX recommendations:
 
 - Expo SDK 56 / React Native 0.85 in the repo should be kept current with Expo's stable line.
-- The Expo app talks to the Worker's API through `@gmacko/api-client` with the better-auth Expo client; `apps/expo/src/config/env.ts` refuses to boot a preview or production build without a real API URL, Sentry DSN, and PostHog key.
+- The Expo app talks to the Worker's API through `@gmacko/api-client` with the better-auth Expo client; `apps/expo/src/config/env.ts` refuses to boot a preview or production build without a real API URL and Sentry DSN.
 - Prefer development builds over long-term Expo Go usage for production-grade apps.
 - Use Expo Orbit for one-click simulator/device launches and build installs.
 - Keep React Native New Architecture assumptions in mind when evaluating third-party libraries.

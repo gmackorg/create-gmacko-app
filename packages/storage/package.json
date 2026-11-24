@@ -29,8 +29,9 @@
     "@cloudflare/vitest-pool-workers": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@gmacko/tsconfig": "workspace:*",
+    "@vitest/coverage-v8": "catalog:vitest4",
     "oxlint": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:vitest4"
   }
 }

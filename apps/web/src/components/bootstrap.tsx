@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
 
 import { AuthShowcase } from "~/components/auth-showcase";
+import { trackEvent } from "~/lib/analytics";
 import { mutations } from "~/lib/api";
 import { toastApiError } from "~/lib/errors";
 import { useSession } from "~/lib/session";
@@ -67,6 +68,7 @@ function BootstrapForm(props: { email: string; defaultName: string }) {
   const complete = useMutation({
     ...mutations.admin.completeBootstrap(),
     onSuccess: async () => {
+      trackEvent("workspace_created", { source: "bootstrap" });
       toast.success("Setup complete. You are the platform admin.");
       await navigate({ to: "/settings" });
     },

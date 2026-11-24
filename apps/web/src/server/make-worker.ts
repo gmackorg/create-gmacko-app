@@ -32,7 +32,7 @@ export interface WorkerParts<Env> {
 export const makeWorker = <Env>(
   parts: WorkerParts<Env>,
 ): ExportedHandler<Env> =>
-  withSentry<Env>(parts.sentry, {
+  withSentry<Env, unknown, unknown, ExportedHandler<Env>>(parts.sentry, {
     fetch: (request, env, ctx) => parts.fetch(request, env, ctx),
     scheduled: async (controller, _env, ctx) => {
       try {

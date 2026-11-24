@@ -9,6 +9,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 
 import { useApiErrorHandler } from "~/components/use-api-error";
+import { trackEvent } from "~/lib/analytics";
 import { mutations, queries } from "~/lib/api";
 
 /**
@@ -49,6 +50,8 @@ function Collaboration({ workspaceName }: { workspaceName: string }) {
   const create = useMutation({
     ...mutations.settings.createInvite(),
     onSuccess: (invite) => {
+      // The role only: the invitee's email never goes to analytics.
+      trackEvent("invite_sent", { role: invite.role });
       form.reset();
       toast.success(`Invite created for ${invite.email}.`);
     },

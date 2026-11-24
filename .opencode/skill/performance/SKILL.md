@@ -13,7 +13,7 @@ Build polished, production-quality features with proper preloading, caching, opt
 2. **Show something immediately** — use skeletons and Suspense boundaries
 3. **Optimistic updates** — update the UI before the server confirms
 4. **Cache aggressively** — minimize redundant network requests
-5. **Measure, don't guess** — use PostHog, Web Vitals, and the OTLP endpoint spans to verify
+5. **Measure, don't guess** — use Dataflare, Web Vitals, and the OTLP endpoint spans to verify
 
 ## Server-Side Prefetching (TanStack Start)
 
@@ -202,16 +202,16 @@ Public GET endpoints can set `Cache-Control` from the handler; the Worker sits b
 
 ## Web Vitals Monitoring
 
-Track Core Web Vitals with PostHog (add the `web-vitals` package to `apps/web`):
+Dataflare's autocapture already records web vitals. For custom metrics (add the `web-vitals` package to `apps/web`):
 
 ```typescript
 // apps/web/src/client.tsx (browser only)
 import { onCLS, onINP, onLCP } from "web-vitals";
-import { trackEvent } from "@gmacko/analytics/web";
+import { captureEvent } from "@gmacko/analytics/web";
 
 for (const on of [onCLS, onINP, onLCP]) {
   on((metric) => {
-    trackEvent("web_vitals", {
+    captureEvent("web_vitals", {
       name: metric.name,
       value: metric.value,
       rating: metric.rating, // good, needs-improvement, poor

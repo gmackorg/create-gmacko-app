@@ -21,13 +21,45 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
+      # CREA-18: the run's automatic token can push changeset-release/main but
+      # Forgejo answers 404 when it opens the version PR, so every main push
+      # failed here. The release needs a real token (GIT_API_TOKEN, a Forgejo
+      # token that can open PRs; NPM_TOKEN to publish). Until it is set the
+      # job skips its steps instead of failing.
+      - name: Check release credentials
+        id: gate
+        env:
+          GIT_API_TOKEN: ${{ secrets.GIT_API_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$GIT_API_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release skipped: set the GIT_API_TOKEN Actions secret (and NPM_TOKEN to publish) to enable it."
+          fi
+          # Without NPM_TOKEN the job still opens or updates the version PR,
+          # but skips publishing and the template tag (which needs the
+          # published version) instead of failing.
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.gate.outputs.ready == 'true'
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+        with:
+          # Push as the release user so Forgejo starts CI on the version PR.
+          token: ${{ secrets.GIT_API_TOKEN }}
 
       - name: Setup pnpm
+        if: steps.gate.outputs.ready == 'true'
         uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
       - name: Setup Node.js
+        if: steps.gate.outputs.ready == 'true'
         uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
         with:
           node-version-file: ".nvmrc"
@@ -35,22 +67,41 @@ jobs:
           registry-url: ${{ vars.NPM_REGISTRY_URL || 'https://registry.npmjs.org' }}
 
       - name: Install dependencies
+        if: steps.gate.outputs.ready == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Run CLI tests
+        if: steps.gate.outputs.ready == 'true'
         run: pnpm --dir packages/create-gmacko-app test
 
       - name: Build CLI package
+        if: steps.gate.outputs.ready == 'true'
         run: pnpm --dir packages/create-gmacko-app build
 
       - name: Verify CLI publish tarball
+        if: steps.gate.outputs.ready == 'true'
         run: pnpm release:cli:dry-run
 
+      - name: Check whether the CLI version is unpublished
+        id: cli-version
+        if: steps.gate.outputs.ready == 'true'
+        run: node packages/create-gmacko-app/scripts/template-tag.mjs check
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
       - name: Create Forgejo release PR or publish packages
+        if: steps.gate.outputs.ready == 'true'
         run: node scripts/ci/forgejo.mjs release
         env:
+          RELEASE_PUBLISH: ${{ steps.gate.outputs.publish }}
           FORGEJO_SERVER_URL: ${{ github.server_url }}
           FORGEJO_REPOSITORY: ${{ github.repository }}
-          FORGEJO_TOKEN: ${{ github.token }}
+          FORGEJO_TOKEN: ${{ secrets.GIT_API_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Tag the CLI's template
+        if: steps.gate.outputs.publish == 'true' && steps.cli-version.outputs.unpublished == 'true'
+        run: node packages/create-gmacko-app/scripts/template-tag.mjs tag
+        env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

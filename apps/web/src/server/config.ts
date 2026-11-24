@@ -48,6 +48,10 @@ export const Bindings = Schema.Struct({
   STRIPE_SECRET_KEY: Optional,
   /** Stripe's signing secret for `POST /api/webhooks/stripe`; unset → the route answers 503. */
   STRIPE_WEBHOOK_SECRET: Optional,
+  /** Dataflare collector origin for server-side capture (and the `/_glass` proxy's target). */
+  DATAFLARE_HOST: Optional,
+  /** Dataflare project id; unset → the Worker captures nothing. */
+  DATAFLARE_PROJECT: Optional,
 });
 export type Bindings = typeof Bindings.Type;
 
@@ -201,10 +205,18 @@ export const fromBindings = (
   };
 };
 
-/** What the web app reads beyond `AppConfig`: the Stripe webhook secret and the CSP `connect-src` extras. */
+/**
+ * What the web app reads beyond `AppConfig`: the Stripe webhook secret,
+ * Dataflare's server settings and the CSP `connect-src` extras.
+ */
 export interface WebConfig {
   readonly stripeWebhookSecret: string | undefined;
-  /** Origins the browser may call besides its own: PostHog, Sentry ingest. */
+  /** Server-side capture (`DataflareCapture`, the `/_glass` proxy). */
+  readonly dataflare: {
+    readonly host: string | undefined;
+    readonly project: string | undefined;
+  };
+  /** Origins the browser may call besides its own: Dataflare, Sentry ingest. */
   readonly connectSrc: ReadonlyArray<string>;
 }
 
@@ -223,17 +235,19 @@ export const webFromBindings = (
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   bindings: unknown,
   client: {
-    readonly posthogHost: string | undefined;
     readonly sentryDsn: string | undefined;
+    /** `VITE_DATAFLARE_HOST`; a relative "/_glass" adds nothing (same origin). */
+    readonly dataflareHost?: string | undefined;
   },
 ): WebConfig => {
   const env = Schema.decodeUnknownSync(Bindings)(bindings);
   const connectSrc = [
-    originOf(client.posthogHost ?? "https://us.i.posthog.com"),
+    originOf(client.dataflareHost),
     originOf(client.sentryDsn),
   ].filter((origin): origin is string => origin !== undefined);
   return {
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+    dataflare: { host: env.DATAFLARE_HOST, project: env.DATAFLARE_PROJECT },
     connectSrc: Array.from(new Set(connectSrc)),
   };
 };

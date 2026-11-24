@@ -16,8 +16,6 @@ export interface PreflightConfig {
 
 export interface ObservabilityConfig {
   sentryDsn?: string;
-  posthogKey?: string;
-  posthogHost: string;
   // Preflight crash/error reporter — additive dual sink beside Sentry.
   preflight?: PreflightConfig;
 }
@@ -44,7 +42,12 @@ export const PLACEHOLDER_API_HOSTS = [
  * Collect configuration problems that must not reach a preview/production
  * build. Returns [] in development (which is intentionally lenient).
  */
-export function collectEnvironmentErrors(config: EnvironmentConfig): string[] {
+export function collectEnvironmentErrors(
+  config: EnvironmentConfig,
+  // Dataflare analytics is off until EXPO_PUBLIC_DATAFLARE_PROJECT is set
+  // and is not a boot error: a generated app reports only once its owner
+  // gives it a project.
+): string[] {
   const errors: string[] = [];
   if (config.environment === "development") return errors;
 
@@ -66,15 +69,10 @@ export function collectEnvironmentErrors(config: EnvironmentConfig): string[] {
     );
   }
   // Telemetry is required in shipped builds so crashes/usage are actually
-  // captured — a build with no Sentry/PostHog is effectively unmonitored.
+  // captured — a build with no Sentry is effectively unmonitored.
   if (!config.observability.sentryDsn) {
     errors.push(
       `Sentry DSN is required for ${config.environment} builds (set EXPO_PUBLIC_SENTRY_DSN).`,
-    );
-  }
-  if (!config.observability.posthogKey) {
-    errors.push(
-      `PostHog key is required for ${config.environment} builds (set EXPO_PUBLIC_POSTHOG_KEY).`,
     );
   }
   return errors;

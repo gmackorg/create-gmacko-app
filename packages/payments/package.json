@@ -20,7 +20,7 @@
   "dependencies": {
     "@gmacko/config": "workspace:*",
     "@gmacko/logging": "workspace:*",
-    "stripe": "^20.4.1"
+    "stripe": "23.1.0"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

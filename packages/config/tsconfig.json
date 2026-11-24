@@ -1,11 +1,14 @@
 {
   "extends": "@gmacko/tsconfig/base.json",
   "compilerOptions": {
+    "types": ["node"],
     "outDir": "./dist",
+    "rootDir": "./src",
     "declaration": true,
     "declarationMap": true,
     "emitDeclarationOnly": false,
     "noEmit": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/__tests__"]
 }

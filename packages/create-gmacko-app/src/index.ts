@@ -1,10 +1,32 @@
 import { createRequire } from "node:module";
-import { Command } from "commander";
+import path from "node:path";
+import {
+  type AppSpec,
+  FOUNDRY_LOCK_VERSION,
+  FOUNDRY_SPEC_VERSION,
+  SpecValidationError,
+} from "@gmacko/foundry";
+import { Command, Option } from "commander";
 import pc from "picocolors";
 import validateNpmPackageName from "validate-npm-package-name";
-import { getDefaultOptions, runPrompts } from "./prompts.js";
+import { type RunOptions, templateFromEnv, toSpec } from "./app-spec.js";
+import {
+  type CommandContext,
+  DEFAULT_TOOLKIT,
+  execute,
+  processIO,
+  registerCommands,
+  runCreatePlan,
+} from "./commands/index.js";
+import {
+  type CliFlags,
+  flagsToRunInput,
+  flagsToSpecInput,
+  INTEGRATION_TOKENS,
+  resolveRunOptions,
+} from "./flags.js";
+import { runPrompts } from "./prompts.js";
 import { scaffold } from "./scaffold.js";
-import type { CliOptions, IntegrationConfig } from "./types.js";
 
 // dist/index.js sits one level below package.json; the CLI reports the version
 // changesets publish rather than a hand-maintained string.
@@ -15,50 +37,58 @@ const { version } = createRequire(import.meta.url)("../package.json") as {
   version: string;
 };
 
-/**
- * The commander flags this CLI reads. Commander parses each declared option
- * into this camelCase shape; options that only take effect through another
- * flag (`--storage-provider`, which the `--integrations` list drives) are
- * deliberately absent because nothing here consumes them.
- */
-interface CliFlags {
-  yes?: boolean;
-  y?: boolean;
-  prune?: boolean;
-  install?: boolean;
-  git?: boolean;
-  ai?: boolean;
-  provision?: boolean;
-  web?: boolean;
-  mobile?: boolean;
-  saasCollaboration?: boolean;
-  saasBilling?: boolean;
-  saasMetering?: boolean;
-  saasSupport?: boolean;
-  saasLaunch?: boolean;
-  saasReferrals?: boolean;
-  saasOperatorApis?: boolean;
-  saasBootstrap?: boolean;
-  operatorLane?: boolean;
-  integrations?: string;
-  emailProvider?: string;
-  forgegraph?: boolean;
-  packageScope?: string;
-  forgegraphServer?: string;
-  forgegraphPreviewDomain?: string;
-  forgegraphProductionDomain?: string;
+// Two bins run this file: `create-gmacko-app` and its alias `gmacko`.
+const bin =
+  path.basename(process.argv[1] ?? "").replace(/\.js$/, "") === "gmacko"
+    ? "gmacko"
+    : "create-gmacko-app";
+
+const context = (): CommandContext => ({
+  bin,
+  version,
+  io: processIO(),
+  toolkit: DEFAULT_TOOLKIT,
+});
+
+/** Runs a lifecycle command and sets the exit code it returns. */
+async function runCommand(
+  work: (context: CommandContext) => Promise<number> | number,
+): Promise<void> {
+  const ctx = context();
+  process.exitCode = await execute(ctx, () => work(ctx));
 }
 
 const program = new Command();
 
 program
-  .name("create-gmacko-app")
+  .name(bin)
+  // Subcommand options stay with their subcommand (`add x --json`).
+  .enablePositionalOptions()
   .description(
     "Create a new Gmacko app. Partners integrate through a Forge API. The web app is TanStack Start on Cloudflare Workers with D1, plus Expo.",
   )
   .version(version)
+  // Hidden: prints the CLI version and the desired-state schema versions it
+  // reads and writes, as JSON. Used by the pack smoke check and by tooling
+  // that needs to know which AppSpec/lock versions this CLI understands.
+  .addOption(new Option("--foundry-info").hideHelp())
+  .on("option:foundry-info", () => {
+    console.log(
+      JSON.stringify({
+        cli: version,
+        specVersion: FOUNDRY_SPEC_VERSION,
+        lockVersion: FOUNDRY_LOCK_VERSION,
+      }),
+    );
+    process.exit(0);
+  })
   .argument("<app-name>", "Name of the app to create")
   .option("--yes, -y", "Accept all defaults without prompting")
+  .option(
+    "--plan",
+    "Print the reconcile plan for these flags (defaults as with --yes) and exit without writing",
+  )
+  .option("--json", "With --plan: print canonical JSON")
   .option("--prune", "Remove unused integration packages")
   .option("--no-install", "Skip pnpm install")
   .option("--no-git", "Skip repository init (jj/git)")
@@ -91,26 +121,26 @@ program
   )
   .option(
     "--integrations <list>",
-    "Comma-separated list of integrations (sentry,posthog,stripe,revenuecat,notifications,email,realtime,storage)",
+    `Comma-separated list of integrations (${INTEGRATION_TOKENS.join(",")}); dataflare applies to every platform`,
   )
   .option("--email-provider <provider>", "Email provider (resend, sendgrid)")
   .option(
     "--forgegraph",
-    "Enable ForgeGraph integrations (health, logging, OTEL)",
+    "Enable ForgeGraph deployment: write .forgegraph.yaml and the forge:* scripts (default: off)",
   )
   .option("--storage-provider <provider>", "Storage provider (r2)")
   .option("--package-scope <scope>", "Package scope (default: @gmacko)")
   .option(
     "--forgegraph-server <url>",
-    "ForgeGraph server URL to write into .forgegraph.yaml",
+    "ForgeGraph server URL to write into .forgegraph.yaml (implies --forgegraph)",
   )
   .option(
     "--forgegraph-preview-domain <domain>",
-    "ForgeGraph preview domain placeholder to write into .forgegraph.yaml",
+    "ForgeGraph preview domain to write into .forgegraph.yaml (implies --forgegraph)",
   )
   .option(
     "--forgegraph-production-domain <domain>",
-    "ForgeGraph production domain placeholder to write into .forgegraph.yaml",
+    "ForgeGraph production domain to write into .forgegraph.yaml (implies --forgegraph)",
   )
   .action(async (appName: string, opts: CliFlags) => {
     const validation = validateNpmPackageName(appName);
@@ -122,150 +152,58 @@ program
       process.exit(1);
     }
 
-    let options: CliOptions;
+    const specInput = flagsToSpecInput(opts);
+    const runInput = flagsToRunInput(opts);
+    const template = templateFromEnv();
 
-    if (opts.yes || opts.y) {
-      options = getDefaultOptions(appName);
-      options.prune = opts.prune === true;
-      options.install = opts.install !== false;
-      options.git = opts.git !== false;
-      options.includeAi = opts.ai !== false;
-      options.includeProvision = opts.provision !== false;
-
-      if (opts.web !== undefined) options.platforms.web = opts.web === true;
-      if (opts.mobile !== undefined)
-        options.platforms.mobile = opts.mobile === true;
-      applySaasCapabilityFlags(options, opts);
-      applyOperatorLaneFlags(options, opts);
-      options.saasBootstrap = opts.saasBootstrap === true;
-      applyForgeGraphFlags(options, opts);
-      if (opts.packageScope) options.packageScope = opts.packageScope;
-      if (opts.forgegraph !== undefined) {
-        options.integrations.forgegraph = opts.forgegraph === true;
-      }
-      if (opts.integrations !== undefined) {
-        options.integrations = parseIntegrations(
-          opts.integrations,
-          opts.emailProvider,
-          opts.forgegraph === true,
-        );
-      }
-    } else {
-      options = await runPrompts(appName, {
-        packageScope: opts.packageScope,
-      });
-      if (opts.prune !== undefined) options.prune = opts.prune === true;
-      if (opts.install !== undefined) options.install = opts.install !== false;
-      if (opts.git !== undefined) options.git = opts.git !== false;
-      applySaasCapabilityFlags(options, opts);
-      applyOperatorLaneFlags(options, opts);
-      if (opts.saasBootstrap !== undefined) {
-        options.saasBootstrap = opts.saasBootstrap === true;
-      }
-      if (opts.forgegraph !== undefined) {
-        options.integrations.forgegraph = opts.forgegraph === true;
-      }
-      applyForgeGraphFlags(options, opts);
+    if (opts.web === false && opts.mobile === false) {
+      nothingToScaffold();
     }
 
-    if (!options.platforms.web && !options.platforms.mobile) {
-      console.error(
-        pc.red(
-          "Nothing to scaffold: pass at most one of --no-web / --no-mobile.",
-        ),
+    if (opts.plan) {
+      await runCommand((ctx) =>
+        runCreatePlan(ctx, toSpec(appName, specInput), opts.json),
       );
-      process.exit(1);
+      return;
     }
 
-    await scaffold(options);
+    let spec: AppSpec;
+    let run: RunOptions;
+    try {
+      if (opts.yes || opts.y) {
+        spec = toSpec(appName, specInput);
+        run = resolveRunOptions(runInput, template);
+      } else {
+        const answers = await runPrompts(appName, specInput, runInput);
+        spec = toSpec(appName, answers.spec);
+        run = { ...answers.run, template };
+      }
+    } catch (cause) {
+      if (cause instanceof SpecValidationError) {
+        if (cause.issues.some((i) => i.path === "platforms")) {
+          nothingToScaffold();
+        }
+        console.error(pc.red("Invalid app settings:"));
+        for (const issue of cause.issues) {
+          console.error(
+            pc.red(`  - ${issue.path || "(root)"}: ${issue.message}`),
+          );
+        }
+        process.exit(1);
+      }
+      throw cause;
+    }
+
+    await scaffold(spec, run);
   });
 
-/**
- * `--email-provider` is free text on the command line; anything other than the
- * one alternative provider falls back to the default the prompts use.
- */
-function emailProviderFrom(value: string | undefined): "resend" | "sendgrid" {
-  return value === "sendgrid" ? "sendgrid" : "resend";
+registerCommands(program, runCommand);
+
+function nothingToScaffold(): never {
+  console.error(
+    pc.red("Nothing to scaffold: pass at most one of --no-web / --no-mobile."),
+  );
+  process.exit(1);
 }
 
-function parseIntegrations(
-  list: string,
-  emailProvider?: string,
-  forgegraph?: boolean,
-): IntegrationConfig {
-  const items = list.split(",").map((s) => s.trim().toLowerCase());
-  const set = new Set(items);
-
-  return {
-    sentry: set.has("sentry"),
-    posthog: set.has("posthog"),
-    forgegraph: forgegraph ?? set.has("forgegraph"),
-    stripe: set.has("stripe"),
-    revenuecat: set.has("revenuecat"),
-    notifications: set.has("notifications"),
-    email: {
-      enabled: set.has("email"),
-      provider: set.has("email") ? emailProviderFrom(emailProvider) : "none",
-    },
-    realtime: {
-      enabled: set.has("realtime"),
-      provider: set.has("realtime") ? "redis" : "none",
-    },
-    storage: {
-      enabled: set.has("storage"),
-      provider: set.has("storage") ? "r2" : "none",
-    },
-  };
-}
-
-function applySaasCapabilityFlags(options: CliOptions, opts: CliFlags): void {
-  if (opts.saasCollaboration !== undefined) {
-    options.saasCollaboration = opts.saasCollaboration === true;
-  }
-  if (opts.saasBilling !== undefined) {
-    options.saasBilling = opts.saasBilling === true;
-  }
-  if (opts.saasMetering !== undefined) {
-    options.saasMetering = opts.saasMetering === true;
-  }
-  if (opts.saasSupport !== undefined) {
-    options.saasSupport = opts.saasSupport === true;
-  }
-  if (opts.saasLaunch !== undefined) {
-    options.saasLaunch = opts.saasLaunch === true;
-  }
-  if (opts.saasReferrals !== undefined) {
-    options.saasReferrals = opts.saasReferrals === true;
-  }
-  if (opts.saasOperatorApis !== undefined) {
-    options.saasOperatorApis = opts.saasOperatorApis === true;
-  }
-}
-
-function applyOperatorLaneFlags(options: CliOptions, opts: CliFlags): void {
-  if (opts.saasOperatorApis !== undefined) {
-    const requested = opts.saasOperatorApis === true;
-    options.saasOperatorApis = requested;
-    if (requested) {
-      options.operatorLane = true;
-    }
-  }
-
-  if (opts.operatorLane !== undefined) {
-    options.operatorLane = opts.operatorLane === true;
-  }
-}
-
-function applyForgeGraphFlags(options: CliOptions, opts: CliFlags): void {
-  if (opts.forgegraphServer) {
-    options.forgegraphServer = opts.forgegraphServer;
-  }
-  if (opts.forgegraphPreviewDomain) {
-    options.forgegraphPreviewDomain = opts.forgegraphPreviewDomain;
-  }
-  if (opts.forgegraphProductionDomain) {
-    options.forgegraphProductionDomain = opts.forgegraphProductionDomain;
-  }
-}
-
-program.parse();
+await program.parseAsync();

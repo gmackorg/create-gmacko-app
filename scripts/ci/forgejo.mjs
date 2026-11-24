@@ -19,8 +19,12 @@ async function api(path, method = "GET", body) {
     body:
       body === undefined ? undefined : multipart ? body : JSON.stringify(body),
   });
-  if (!response.ok)
-    throw new Error(`Forgejo ${method} ${path}: ${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).slice(0, 500);
+    throw new Error(
+      `Forgejo ${method} ${path}: ${response.status}${detail ? ` ${detail}` : ""}`,
+    );
+  }
   return response.status === 204 ? undefined : response.json();
 }
 const repoPath = `repos/${repository}`;
@@ -79,12 +83,26 @@ if (command === "preview") {
     (name) => name.endsWith(".md") && name !== "README.md",
   );
   if (pending.length === 0) {
-    execFileSync("pnpm", ["release"], { stdio: "inherit" });
+    if (process.env.RELEASE_PUBLISH === "false") {
+      // CREA-18: no NPM_TOKEN yet. The version PR still works; publishing
+      // waits for the secret rather than failing every main push.
+      console.log(
+        "::notice::Publish skipped: set the NPM_TOKEN Actions secret to publish.",
+      );
+    } else {
+      execFileSync("pnpm", ["release"], { stdio: "inherit" });
+    }
   } else {
     const branch = "changeset-release/main";
     execFileSync("git", ["checkout", "-B", branch], { stdio: "inherit" });
     execFileSync("pnpm", ["version-packages"], { stdio: "inherit" });
     execFileSync("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], {
+      stdio: "inherit",
+    });
+    // The release workflow checked the base fixtures before versioning.
+    // Record the new manifests, changelogs and lock hashes in the version PR.
+    // Generated apps omit the scaffolder package and its fixture script.
+    execFileSync("pnpm", ["-r", "--if-present", "run", "release:fixtures"], {
       stdio: "inherit",
     });
     execFileSync("git", ["config", "user.name", "Forgejo release bot"]);
@@ -115,7 +133,7 @@ if (command === "preview") {
         base: "main",
         head: branch,
         title: "chore: version packages",
-        body: "Version packages prepared by Forgejo CI.",
+        body: "Changesets updated the package versions and changelogs and consumed the pending release notes. Scaffold fixture changes record those files and their lock hashes across the generated apps.",
       });
     }
   }

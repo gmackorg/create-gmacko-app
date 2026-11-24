@@ -18,21 +18,32 @@ on:
         description: "Stage to deploy (staging | production)"
         default: staging
 
+# One deploy per ref at a time, never cancelled mid-deploy. A newer push that
+# joins the group replaces an older deploy that is still pending.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # `apps`: the fleet's default label for app CI and deploys (container
+    # runners with the /pnpm-store fleet cache mount).
+    runs-on: apps
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       FG_STAGE: ${{ inputs.stage || vars.FG_STAGE || 'staging' }}
     steps:
       - uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-      - uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-      - uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Fleet CI kit v1 (gmackie/ci-actions fleet/README.md): Node from .nvmrc,
+      # pnpm from packageManager, the runner's /pnpm-store mount instead of an
+      # archive cache, `pnpm install --frozen-lockfile` with retries.
+      - name: Set up toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@ddd693744c0254b1cb078eec0e4d5a1bc38f57eb
         with:
-          node-version: "24"
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
       - name: Migrate the stage's D1, then deploy the Worker
         run: |
           set -eo pipefail

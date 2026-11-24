@@ -6,6 +6,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./src/server.ts"
     }
   },
   "license": "MIT",
@@ -15,13 +19,15 @@
     "dev": "tsc",
     "format": "biome check .",
     "lint": "oxlint .",
-    "typecheck": "tsc --noEmit --emitDeclarationOnly false"
+    "typecheck": "tsc --noEmit --emitDeclarationOnly false",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@gmacko/config": "workspace:*",
-    "expo-constants": "~56.0.22",
-    "expo-device": "~56.0.4",
-    "expo-notifications": "~56.0.22"
+    "expo-constants": "58.0.16",
+    "expo-device": "58.0.5",
+    "expo-notifications": "58.1.9"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
@@ -29,7 +35,8 @@
     "@types/react": "catalog:react19",
     "@types/react-native": "^0.73.0",
     "oxlint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "expo": ">=52.0.0",

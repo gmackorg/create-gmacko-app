@@ -1,0 +1,162 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`--plan > add --plan --json prints the same canonical JSON twice and writes nothing 1`] = `
+"{
+  "command": "add",
+  "install": "pending",
+  "plan": {
+    "decisions": [
+      {
+        "capability": "ai-pack",
+        "from": 1,
+        "op": "noop",
+        "to": 1
+      },
+      {
+        "capability": "analytics",
+        "from": null,
+        "op": "add",
+        "to": 1
+      },
+      {
+        "capability": "analytics.dataflare-web",
+        "from": null,
+        "op": "add",
+        "to": 1
+      },
+      {
+        "capability": "analytics.web",
+        "from": null,
+        "op": "add",
+        "to": 1
+      },
+      {
+        "capability": "app.base",
+        "from": 1,
+        "op": "noop",
+        "to": 1
+      },
+      {
+        "capability": "provision-script",
+        "from": 1,
+        "op": "noop",
+        "to": 1
+      }
+    ],
+    "drift": [],
+    "mode": "update",
+    "ops": [
+      {
+        "capability": "analytics",
+        "op": "add",
+        "path": "",
+        "phase": "fetch"
+      },
+      {
+        "capability": "analytics.dataflare-web",
+        "op": "add",
+        "path": "",
+        "phase": "fetch"
+      },
+      {
+        "capability": "analytics.web",
+        "op": "add",
+        "path": "",
+        "phase": "fetch"
+      },
+      {
+        "capability": "analytics",
+        "op": "add",
+        "path": "packages/analytics",
+        "phase": "structure"
+      },
+      {
+        "capability": "analytics.web",
+        "op": "add",
+        "path": "apps/web/src/lib/analytics.ts",
+        "phase": "structure"
+      },
+      {
+        "capability": "analytics",
+        "op": "add",
+        "path": "json:package.json#/dependencies/@gmacko~1analytics",
+        "phase": "content"
+      },
+      {
+        "capability": "analytics.dataflare-web",
+        "op": "add",
+        "path": "marker:.env.example#analytics.dataflare-web",
+        "phase": "content"
+      },
+      {
+        "capability": "analytics.web",
+        "op": "add",
+        "path": "marker:apps/web/src/providers.tsx#analytics.web",
+        "phase": "content"
+      },
+      {
+        "capability": "$app",
+        "op": "add",
+        "path": "",
+        "phase": "install"
+      },
+      {
+        "capability": "$app",
+        "op": "upgrade",
+        "path": "",
+        "phase": "lock"
+      },
+      {
+        "capability": "ai-pack",
+        "op": "noop",
+        "path": "",
+        "phase": "lock"
+      },
+      {
+        "capability": "analytics",
+        "detail": "- -> 1",
+        "op": "add",
+        "path": "",
+        "phase": "lock"
+      },
+      {
+        "capability": "analytics.dataflare-web",
+        "detail": "- -> 1",
+        "op": "add",
+        "path": "",
+        "phase": "lock"
+      },
+      {
+        "capability": "analytics.web",
+        "detail": "- -> 1",
+        "op": "add",
+        "path": "",
+        "phase": "lock"
+      },
+      {
+        "capability": "app.base",
+        "op": "noop",
+        "path": "",
+        "phase": "lock"
+      },
+      {
+        "capability": "provision-script",
+        "op": "noop",
+        "path": "",
+        "phase": "lock"
+      }
+    ]
+  },
+  "specChanges": [
+    {
+      "from": [],
+      "path": "analytics.web",
+      "to": [
+        "dataflare"
+      ]
+    }
+  ],
+  "templateRef": "template-v0.1.0"
+}
+"
+`;

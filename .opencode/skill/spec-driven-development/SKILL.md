@@ -84,7 +84,7 @@ Create a spec document with this structure:
 - **Payload:** `{ title: string, description?: string }`
 - **Success:** `Feature` (201)
 - **Validation:** title required, min 1, max 256 (domain `Schema`)
-- **Side effects:** PostHog event `feature_created`
+- **Side effects:** Dataflare event `feature_created`
 
 ### `feature.remove` — DELETE /api/features/:id
 - **Credential:** `RequireScope("features:delete")`; owner or admin
@@ -115,7 +115,7 @@ Create a spec document with this structure:
 - [ ] Title validation: min 1 char, max 256 chars, error shown for violations
 - [ ] Only owner or admin can delete a feature
 - [ ] Deleted features no longer appear in the list
-- [ ] PostHog event tracked on create
+- [ ] Dataflare event tracked on create
 - [ ] Sentry breadcrumb added for mutations
 - [ ] Works on both web and mobile
 

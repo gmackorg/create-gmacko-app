@@ -7,7 +7,9 @@ import { ApiKeysSection } from "~/components/settings/api-keys";
 import { BillingSections } from "~/components/settings/billing";
 import { ConnectedAppsSection } from "~/components/settings/connected-apps";
 import { DeleteAccountSection } from "~/components/settings/delete-account";
+// gmacko:begin pairing.web.import
 import { PairDeviceSection } from "~/components/settings/pair-device";
+// gmacko:end pairing.web.import
 import { PreferencesSection } from "~/components/settings/preferences";
 import { WorkspaceSection } from "~/components/settings/workspace";
 import { queries } from "~/lib/api";
@@ -78,7 +80,9 @@ function SettingsPage() {
         <Suspense fallback={<SettingsSkeleton title="Preferences" />}>
           <PreferencesSection />
         </Suspense>
+        {/* gmacko:begin pairing.web.section */}
         <PairDeviceSection />
+        {/* gmacko:end pairing.web.section */}
         <Suspense fallback={<SettingsSkeleton title="API Keys" />}>
           <ApiKeysSection />
         </Suspense>

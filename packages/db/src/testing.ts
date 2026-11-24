@@ -9,8 +9,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
+import { d1Codecs } from "drizzle-orm/d1";
 import * as SqliteDrizzle from "drizzle-orm/effect-sqlite-node";
-import { drizzle as drizzleProxy } from "drizzle-orm/sqlite-proxy";
+import {
+  drizzle as drizzleProxy,
+  type SqliteProxyExecutors,
+} from "drizzle-orm/sqlite-proxy";
 import { Effect, Layer } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import type { SqlClient } from "effect/sql/SqlClient";
@@ -105,18 +109,40 @@ const applyMigrations = (sql: SqlClient): Effect.Effect<void, SqlError> =>
  * input) behaves like the D1 flavour: same rows, same transactions-free
  * surface, one database.
  */
-const makePlain = (client: SqliteClient.SqliteClient): PlainDatabase =>
-  drizzleProxy(
-    async (query, params, method) => {
-      const rows = await Effect.runPromise(client.unsafe(query, params).values);
-      // The proxy driver expects one row (a value array) for `get`, all rows
-      // for `all`/`values`, and ignores the result of `run`.
-      if (method === "get") return { rows: [...(rows[0] ?? [])] };
-      if (method === "run") return { rows: [] };
-      return { rows: [...rows] };
+const makePlain = (client: SqliteClient.SqliteClient): PlainDatabase => {
+  // drizzle 1.0 rc.5's proxy driver takes one executor per method, each told
+  // whether drizzle wants rows as value arrays or as objects.
+  const rows = (
+    query: string,
+    params: ReadonlyArray<unknown>,
+    rowMode: "array" | "object" | undefined,
+  ): Promise<ReadonlyArray<unknown>> =>
+    Effect.runPromise(
+      rowMode === "object"
+        ? client.unsafe(query, params)
+        : client.unsafe(query, params).values,
+    );
+  const executors: SqliteProxyExecutors = {
+    // SAFETY: `get`/`all` are typed as overloads keyed on `rowMode`, which
+    // one implementation cannot satisfy without an assertion. `rows` honours
+    // `rowMode` exactly ("object" → row objects, otherwise value arrays), so
+    // every overload's return shape holds.
+    get: (async (query, params, rowMode) =>
+      (await rows(query, params, rowMode))[0]) as SqliteProxyExecutors["get"],
+    // SAFETY: as for `get` above; `rows` returns the shape `rowMode` asks for.
+    all: (async (query, params, rowMode) => [
+      ...(await rows(query, params, rowMode)),
+    ]) as SqliteProxyExecutors["all"],
+    run: async (query, params) => {
+      await rows(query, params, "array");
+      return undefined;
     },
-    { relations },
-  );
+  };
+  // drizzle 1.0 rc.5 decodes column values with per-driver codecs, and the
+  // proxy driver ships none: without D1's (integer → boolean, stored seconds
+  // → Date, ...) `emailVerified` would come back as `1`, unlike production.
+  return drizzleProxy(executors, { relations, codecs: d1Codecs });
+};
 
 export const layerTest: Layer.Layer<Database> = Layer.effect(Database)(
   Effect.gen(function* () {

@@ -2,7 +2,7 @@
  * @fileoverview better-auth CLI configuration (schema generation only).
  *
  * Consumed by `pnpm -F @gmacko/auth generate`, i.e.
- * `pnpx auth@1.7.2 generate --config script/auth-cli.ts --output ../db/.cache/auth-schema.generated.ts`
+ * `pnpx auth@1.7.26 generate --config script/auth-cli.ts --output ../db/.cache/auth-schema.generated.ts`
  * (the committed `packages/db/src/auth-schema.ts` is reconciled by hand).
  * The CLI evaluates this module and reads the adapter's schema; no query is
  * ever issued, so the D1 binding is a placeholder.

@@ -126,8 +126,8 @@ const execute = async (
         {
           secret: SECRET,
           events: ledger.events,
-          onEvent: (_type, id) => {
-            applied.push(id);
+          onEvent: (event) => {
+            applied.push(event.id);
           },
         },
       );

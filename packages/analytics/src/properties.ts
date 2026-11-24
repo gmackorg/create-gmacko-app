@@ -1,20 +1,16 @@
 /**
- * The value contracts shared by the browser (`posthog-js`) and native
- * (`posthog-react-native`) surfaces. Both SDKs describe their own property
- * bags as JSON, but the browser one types that as `Record<string, any>` and
- * the native one does not re-export its `JsonType` at all — so the contract
- * is named once, here, and both surfaces take it.
+ * The value contracts shared by the browser (`dataflare-web`) and native
+ * (`dataflare-native.ts`) surfaces, named once here so both take the same
+ * types. They predate the Dataflare move (PostHog-era names are kept so
+ * call sites did not change).
  */
 
 /**
- * What an analytics property may hold. PostHog ingests events as JSON, so a
- * property value is a JSON value: no `undefined` (a property that has no
- * value is an absent key, and the native SDK's own bag type rejects it), no
- * `Date`, no class instance, no function.
- *
- * The list member is a mutable array rather than a `ReadonlyArray` because
- * the native SDK's own bag type (`PostHogEventProperties`) is, and a bag goes
- * to it unchanged.
+ * What an analytics property may hold: a JSON value. No `undefined` (a
+ * property that has no value is an absent key), no `Date`, no class
+ * instance, no function. Dataflare's native client sends flat values only,
+ * so `trackEventNative` drops nested lists and objects; catalog events
+ * (`../events`) are flat already.
  */
 export type AnalyticsValue =
   | string
@@ -33,9 +29,8 @@ export interface AnalyticsProperties {
 export type FeatureFlagValue = boolean | string;
 
 /**
- * The JSON PostHog stores against a flag, or `undefined` when the flag has
- * none or the flags have not loaded yet. Structurally the SDKs' own
- * `JsonType`, so a payload they return needs no conversion.
+ * The JSON stored against a flag's value (Dataflare `payloads`), or
+ * `undefined` when the flag has none or the flags have not loaded yet.
  */
 export type FeatureFlagPayload =
   | string

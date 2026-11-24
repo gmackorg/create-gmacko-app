@@ -120,5 +120,8 @@ export default defineConfig({
     // Vendored forgec 0.5.0 build. Lint it upstream.
     "packages/forge-runtime/**",
     "packages/forge-capability-manifest/**",
+    // observe.gmac.io client (glass-analytics packages/native, DATFLR-14),
+    // copied verbatim so it can be re-synced; lint it upstream.
+    "apps/expo/src/lib/dataflare-native.ts",
   ],
 });

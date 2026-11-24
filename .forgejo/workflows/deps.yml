@@ -15,7 +15,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   audit:
@@ -56,6 +56,9 @@ jobs:
 
   outdated:
     name: Outdated Check
+    # CREA-17: informational only (it never fails), so the weekly schedule and
+    # manual runs report it; dependency PRs keep the audit and bundle size.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

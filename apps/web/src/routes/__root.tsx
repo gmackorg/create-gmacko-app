@@ -124,7 +124,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 /** Route-level failures (a loader that threw) render the same view as render errors. */
 function RootErrorComponent({ error, reset }: ErrorComponentProps) {
   React.useEffect(() => {
-    captureException(error);
+    // The router types a route error as `unknown` (a loader can throw
+    // anything); report an `Error` so the Sentry issue has a type and stack.
+    captureException(error instanceof Error ? error : new Error(String(error)));
   }, [error]);
   return (
     <RootDocument>

@@ -26,8 +26,9 @@ export default defineConfig(async () => {
         miniflare: {
           // vitest-pool-workers 0.22.0 pins miniflare 5.20260815.0-alpha,
           // whose workerd (1.20260815.1) supports dates up to 2026-08-22 and
-          // refuses wrangler.jsonc's 2026-09-01 ("newest date supported by
-          // this server binary is 2026-08-22"). Bump when the pool moves.
+          // refuses wrangler.jsonc's 2026-11-17 ("newest date supported by
+          // this server binary is 2026-08-22"). Bump when the pool moves (it is
+          // held at 0.22.0 by trustPolicy; see pnpm-workspace.yaml).
           // Still past 2026-08-04, so wrangler's nodejs_compat-on-by-default
           // rule covers production; the pool takes the flag explicitly.
           compatibilityDate: "2026-08-22",

@@ -339,7 +339,7 @@ Before marking a feature as complete, verify all of these:
 - [ ] NativeWind classes use semantic tokens (text-foreground, bg-card, etc.)
 
 ### Observability
-- [ ] PostHog events tracked for key actions
+- [ ] Dataflare events tracked for key actions
 - [ ] Sentry breadcrumbs on mutations
 - [ ] Error boundaries around async components
 

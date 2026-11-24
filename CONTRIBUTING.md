@@ -53,7 +53,7 @@ packages/
   logging/         # Structured logging (Effect logger, JSON)
   telemetry/       # OTLP traces, logs, metrics
   monitoring/      # Sentry integration
-  analytics/       # PostHog analytics
+  analytics/       # Dataflare analytics + feature flags
   payments/        # Stripe
   billing/         # Plans, limits, metering
   purchases/       # RevenueCat
@@ -237,8 +237,8 @@ module uses itself may stay exported. What is switched off, and why:
 
 - `ignoreDependencies: ["cloudflare"]` at the root — the `cloudflare` SDK is
   used through `wrangler`'s bundling, not imported.
-- `ignoreBinaries: expo, eas, maestro, generate` — invoked from scripts via
-  `npx`/`pnpx`, not installed as workspace bins.
+- `ignoreBinaries: expo, preflight, maestro, generate` — invoked from scripts via
+  `npx`/`pnpx` or installed globally (the Preflight CLI), not workspace bins.
 - Per-workspace `ignoreDependencies` for optional peers that a package only
   references behind an integration flag: `expo` (`packages/notifications`),
   `react-native` (`packages/purchases`), `@vitejs/plugin-react`

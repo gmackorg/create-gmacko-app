@@ -26,11 +26,10 @@
     // (a missing service in `R`, a floating Effect, a `Layer` that does not
     // provide what it claims), quick fixes and hovers to tsserver. TypeScript
     // loads `plugins` in the language service only, never in `tsc`, so this
-    // cannot change what `pnpm typecheck` or CI accepts — it moves the same
-    // findings earlier, into the editor. VS Code needs the workspace
-    // TypeScript version ("typescript.tsdk": "node_modules/typescript/lib",
-    // then "Select TypeScript Version → Use Workspace Version") for a
-    // workspace plugin to load at all.
+    // cannot change what `pnpm typecheck` or CI accepts. TypeScript 7 (the
+    // native compiler) has no JS tsserver and does not load these plugins, so
+    // the entry is inert until the plugin ships a TS 7 integration; it is kept
+    // so editors that still run a TS 5/6 language service pick it up.
     "plugins": [{ "name": "@effect/language-service" }]
   },
   "exclude": ["node_modules", "build", "dist", ".next", ".expo"]

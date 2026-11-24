@@ -1,7 +1,15 @@
+import { execFileSync } from "node:child_process";
 import path from "node:path";
+import {
+  parseLock,
+  parseSpec,
+  removeWorkflowSteps,
+  SCAFFOLDER_RELEASE_STEPS,
+  shouldCopyTemplatePath,
+} from "@gmacko/foundry";
 import fs from "fs-extra";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { shouldCopyTemplatePath } from "../scaffold.js";
+import { serializeSpec, toSpec } from "../app-spec.js";
 import type { IntegrationConfig, PlatformConfig } from "../types.js";
 import {
   cleanupApp,
@@ -10,6 +18,7 @@ import {
   ensureTempDir,
   fileExists,
   generateAppName,
+  getCliPath,
   isCommandAvailable,
   readFile,
   readJson,
@@ -44,10 +53,11 @@ interface PortlessManifest {
   apps?: Record<string, PortlessApp>;
 }
 
-/** `gmacko.integrations.json` as `createManifest` in scaffold.ts writes it. */
+/** `gmacko.integrations.json` as `writeSpecFiles` in scaffold.ts writes it. */
 interface IntegrationManifest {
   preset: string;
   integrations: IntegrationConfig;
+  analytics: { web: string[]; native: string[] };
   platforms: PlatformConfig;
   scaffoldedAt: string;
   packageScope: string;
@@ -80,11 +90,42 @@ describe("create-gmacko-app scaffold", () => {
       const content = fs.readFileSync(path.join(workflows, name), "utf8");
       expect(content, name).not.toContain("github.com");
       for (const action of content.matchAll(/uses: (\S+)/g)) {
+        // Fleet kit actions live one level down (fleet/setup, fleet/report).
         expect(action[1], name).toMatch(
-          /^https:\/\/git\.forgegraf\.com\/gmackie\/ci-actions\/[a-z-]+@[a-f0-9]{40}$/,
+          /^https:\/\/git\.forgegraf\.com\/gmackie\/ci-actions\/[a-z-]+(\/[a-z-]+)?@[a-f0-9]{40}$/,
         );
       }
     }
+  });
+
+  // Templates a generated app copies by hand or calls: the ForgeGraph deploy
+  // workflow and the shared setup action. They use the fleet CI kit
+  // (gmackie/ci-actions fleet/README.md): `apps` runners, fleet/setup pinned
+  // to a commit, and no archive cache of the pnpm store.
+  it("generated-app CI templates use the fleet CI kit", () => {
+    const root = path.resolve(process.cwd(), "../..");
+    for (const rel of [
+      "deploy/forgegraph/deploy.yml",
+      "tooling/github/setup/action.yml",
+    ]) {
+      const content = fs.readFileSync(path.join(root, rel), "utf8");
+      expect(content, rel).toMatch(
+        /uses: https:\/\/git\.forgegraf\.com\/gmackie\/ci-actions\/fleet\/setup@[a-f0-9]{40}\n/,
+      );
+      expect(content, rel).not.toMatch(/^\s*cache:/m);
+      expect(content, rel).not.toMatch(
+        /setup-pnpm|setup-node|action-setup|actions\/cache/,
+      );
+      expect(content, rel).not.toContain("github.com");
+      expect(content, rel).not.toContain("ubuntu-latest");
+    }
+    const deploy = fs.readFileSync(
+      path.join(root, "deploy/forgegraph/deploy.yml"),
+      "utf8",
+    );
+    expect(deploy).toContain("runs-on: apps");
+    expect(deploy).toContain("group: deploy-${{ github.ref }}");
+    expect(deploy).toContain("cancel-in-progress: false");
   });
 
   it("does not copy the pnpm store that CI keeps inside the checkout", () => {
@@ -405,11 +446,53 @@ describe("create-gmacko-app scaffold", () => {
       expect(repoSkill).not.toContain("apps/nextjs");
     }, 120000);
 
-    it("should scaffold ForgeGraph repo metadata for the Workers + D1 lane by default", async () => {
+    // SCOPE-FG: ForgeGraph is opt-in. Without --forgegraph there is no
+    // .forgegraph.yaml, no forge:* script, and nothing that points at them.
+    it("should not scaffold ForgeGraph unless asked", async () => {
+      const result = await runCli({
+        appName: generateAppName("no-forgegraph"),
+        flags: ["--yes", "--no-install", "--no-git"],
+        cwd: tempDir,
+      });
+      appsToClean.push(result.appPath);
+      expect(
+        result.exitCode,
+        `${result.stderr}\n${result.stdout}`.slice(-2000),
+      ).toBe(0);
+
+      expect(fileExists(result.appPath, ".forgegraph.yaml")).toBe(false);
+      const pkg = readJson<{ scripts?: Record<string, string> }>(
+        result.appPath,
+        "package.json",
+      );
+      const forgeScripts = Object.keys(pkg.scripts ?? {}).filter((name) =>
+        name.startsWith("forge:"),
+      );
+      // forge:api builds the Forge product API, not ForgeGraph.
+      expect(forgeScripts).toEqual(["forge:api"]);
+      expect(
+        readFile(result.appPath, "packages/config/src/integrations.ts"),
+      ).toContain("forgegraph: false,");
+
+      const forgeGraphReference = /pnpm forge:(?!api)|\.forgegraph\.yaml/;
+      expect(readFile(result.appPath, "README.md")).not.toMatch(
+        forgeGraphReference,
+      );
+      expect(result.stdout).not.toMatch(forgeGraphReference);
+      // The scripts only mention ForgeGraph behind a .forgegraph.yaml check.
+      expect(readFile(result.appPath, "scripts/setup.sh")).toContain(
+        'if [ -f .forgegraph.yaml ]; then\n  echo "  3. The repo installs @forgegraph/cli',
+      );
+      expect(readFile(result.appPath, "scripts/bootstrap-local.sh")).toContain(
+        'elif [ -f .forgegraph.yaml ]; then\n  echo "  pnpm forge:doctor"',
+      );
+    }, 120000);
+
+    it("should scaffold ForgeGraph repo metadata for the Workers + D1 lane with --forgegraph", async () => {
       const appName = generateAppName("forgegraph-bootstrap");
       const result = await runCli({
         appName,
-        flags: ["--yes", "--no-install", "--no-git"],
+        flags: ["--yes", "--no-install", "--no-git", "--forgegraph"],
         cwd: tempDir,
       });
 
@@ -463,9 +546,32 @@ describe("create-gmacko-app scaffold", () => {
       expect(forgeGraphConfig).toContain(
         "# production domain: change-me.example.com",
       );
+      // CREA-8 item 3: the contract once named apps/nextjs and Postgres.
       expect(forgeGraphConfig).not.toContain("postgres");
+      expect(forgeGraphConfig).not.toContain("nextjs");
       expect(forgeGraphConfig).not.toContain("nodeId");
       expect(forgeGraphConfig).not.toContain("flakeRef");
+
+      const pkg = readJson<{ scripts?: Record<string, string> }>(
+        result.appPath,
+        "package.json",
+      );
+      expect(pkg.scripts?.["forge:init"]).toBe("forge init --full");
+      expect(pkg.scripts?.["forge:doctor"]).toBe("forge doctor");
+      expect(pkg.scripts?.["forge:status"]).toBe("forge status");
+      expect(pkg.scripts?.["forge:diff"]).toBe("forge diff");
+      expect(pkg.scripts?.["forge:apply"]).toBe("forge apply");
+      expect(pkg.scripts?.["forge:pull"]).toBe("forge pull");
+      expect(pkg.scripts?.["forge:deploy:staging"]).toBe(
+        "forge deploy create staging --wait",
+      );
+      expect(pkg.scripts?.["forge:deploy:production"]).toBe(
+        "forge deploy create production --wait",
+      );
+      expect(pkg.scripts?.["forge:stages"]).toBe("forge stage list");
+      expect(readFile(result.appPath, "README.md")).toContain(
+        "pnpm forge:deploy:staging",
+      );
     }, 120000);
 
     it("should allow ForgeGraph config to be customized from CLI flags", async () => {
@@ -528,6 +634,71 @@ describe("create-gmacko-app scaffold", () => {
       );
       expect(forgeGraphConfig).toContain("type: d1");
     }, 120000);
+
+    // CREA-8 item 2: the template's own name, title, Twitter handle and
+    // local dev host leaked into generated apps.
+    it("should apply the app name to the title, dev host and portless", async () => {
+      const appName = generateAppName("identity");
+      const result = await runCli({
+        appName,
+        flags: ["--yes", "--no-install", "--no-git"],
+        cwd: tempDir,
+      });
+      appsToClean.push(result.appPath);
+      expect(
+        result.exitCode,
+        `${result.stderr}\n${result.stdout}`.slice(-2000),
+      ).toBe(0);
+
+      const displayName = appName
+        .split("-")
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ");
+      const rootRoute = readFile(
+        result.appPath,
+        "apps/web/src/routes/__root.tsx",
+      );
+      expect(rootRoute).toContain(`const TITLE = "${displayName}";`);
+      expect(rootRoute).not.toContain("Gmacko App");
+      expect(rootRoute).not.toContain("@jullerino");
+
+      const portless = readJson<PortlessManifest & { name?: string }>(
+        result.appPath,
+        "portless.json",
+      );
+      expect(portless.name).toBe(appName);
+      expect(portless.apps?.["apps/web"]?.name).toBe(appName);
+      expect(readFile(result.appPath, "apps/web/package.json")).toContain(
+        `"dev:portless": "portless ${appName} node scripts/dev-portless.mjs"`,
+      );
+      // emulate's OAuth redirect URIs must agree with the portless host.
+      const emulate = readFile(result.appPath, "emulate.config.yaml");
+      expect(emulate).toContain(
+        `https://${appName}.localhost/api/auth/callback/github`,
+      );
+      for (const file of [
+        "emulate.config.yaml",
+        ".env.example",
+        "README.md",
+        "AGENTS.md",
+        "scripts/bootstrap-local.sh",
+        "test/emulate-services.test.ts",
+      ]) {
+        expect(readFile(result.appPath, file), file).not.toContain(
+          "gmacko.localhost",
+        );
+      }
+      expect(result.stdout).toContain(`https://${appName}.localhost`);
+    }, 120000);
+
+    // CREA-8 item 8.
+    it("should describe the web app as TanStack Start in --help", () => {
+      const help = execFileSync("node", [getCliPath(), "--help"], {
+        encoding: "utf-8",
+      });
+      expect(help).not.toContain("Next.js");
+      expect(help).toMatch(/--web\s+Include the web app: TanStack Start/);
+    });
 
     it("should reject the removed --tanstack-start and --vinext flags", async () => {
       for (const flag of ["--tanstack-start", "--vinext"]) {
@@ -610,6 +781,12 @@ describe("create-gmacko-app scaffold", () => {
         `return "${expectedDisplayName} (Preview)";`,
       );
       expect(expoConfig).toContain(`return "${expectedDisplayName} (Dev)";`);
+      // Store builds, OTA and push go through Preflight, not EAS.
+      expect(fileExists(result.appPath, "apps/expo/eas.json")).toBe(false);
+      expect(expoConfig).not.toContain("u.expo.dev");
+      expect(
+        readFile(result.appPath, "apps/expo/preflight/build-profiles.json"),
+      ).toContain(`/api/preflight/v1/ota/${appName}"`);
       expect(expoConfig).toContain("EXPO_PUBLIC_APP_DOMAIN");
       expect(expoConfig).toContain('"change-me.example.com"');
       expect(expoConfig).toContain("usesAppleSignIn: true");
@@ -1364,7 +1541,7 @@ describe("create-gmacko-app scaffold", () => {
 
       expect(developerExperience).toContain("Workers Integration Matrix");
       expect(developerExperience).toContain("Sentry");
-      expect(developerExperience).toContain("PostHog");
+      expect(developerExperience).toContain("Dataflare");
       expect(developerExperience).toContain("Stripe");
       expect(developerExperience).toContain("stable");
       expect(developerExperience).toContain("experimental");
@@ -1431,7 +1608,7 @@ describe("create-gmacko-app scaffold", () => {
       expect(
         pkg.devDependencies?.["@commitlint/config-conventional"],
       ).toBeDefined();
-      expect(pkg.devDependencies?.["@forgegraph/cli"]).toBe("^0.3.0");
+      expect(pkg.devDependencies?.["@forgegraph/cli"]).toBe("0.3.1");
       expect(pkg.devDependencies?.["@gmacko/emulate"]).toBeDefined();
       expect(pkg.devDependencies?.knip).toBeDefined();
       expect(pkg.scripts?.["lint:ox"]).toBeDefined();
@@ -1451,13 +1628,28 @@ describe("create-gmacko-app scaffold", () => {
         "node scripts/check-app-standards.mjs",
       );
       expect(pkg.scripts?.["test:workers"]).toBe("turbo run test:workers");
-      expect(pkg.scripts?.["e2e:cli:full"]).toBe(
-        "RUN_E2E=true pnpm --dir packages/create-gmacko-app exec vitest run src/__tests__/e2e.test.ts",
+      // The scaffolder and @gmacko/foundry are template-repo tooling: a
+      // generated app carries neither, nor anything that points at them.
+      expect(pkg.scripts?.["e2e:cli:full"]).toBeUndefined();
+      expect(pkg.scripts?.["release:cli:dry-run"]).toBeUndefined();
+      expect(pkg.scripts?.["check:release"]).toBeUndefined();
+      expect(fileExists(result.appPath, "packages/foundry")).toBe(false);
+      expect(fileExists(result.appPath, "packages/create-gmacko-app")).toBe(
+        false,
       );
-      expect(pkg.scripts?.["release:cli:dry-run"]).toBeDefined();
-      expect(pkg.scripts?.["check:release"]).toBe(
-        "pnpm --dir packages/create-gmacko-app test && pnpm --dir packages/create-gmacko-app build && pnpm release:cli:dry-run",
+      expect(fileExists(result.appPath, ".forgejo/workflows/cli-e2e.yml")).toBe(
+        false,
       );
+      expect(
+        readFile(result.appPath, ".forgejo/workflows/release.yml"),
+      ).not.toContain("packages/create-gmacko-app");
+      for (const changeset of fs.readdirSync(
+        path.join(result.appPath, ".changeset"),
+      )) {
+        expect(readFile(result.appPath, `.changeset/${changeset}`)).not.toMatch(
+          /^"create-gmacko-app":/m,
+        );
+      }
       expect(pkg.scripts?.dev).toContain("dev:emulate");
       expect(pkg.scripts?.dev).toContain("dev:web");
       expect(pkg.scripts?.["dev:web"]).toBe("pnpm -F @gmacko/web dev:portless");
@@ -1478,19 +1670,8 @@ describe("create-gmacko-app scaffold", () => {
       expect(pkg.scripts?.["secrets:push"]).toBe(
         "node scripts/secrets-push.mjs",
       );
-      expect(pkg.scripts?.["forge:init"]).toBe("forge init --full");
-      expect(pkg.scripts?.["forge:doctor"]).toBe("forge doctor");
-      expect(pkg.scripts?.["forge:status"]).toBe("forge status");
-      expect(pkg.scripts?.["forge:diff"]).toBe("forge diff");
-      expect(pkg.scripts?.["forge:apply"]).toBe("forge apply");
-      expect(pkg.scripts?.["forge:pull"]).toBe("forge pull");
-      expect(pkg.scripts?.["forge:deploy:staging"]).toBe(
-        "forge deploy create staging --wait",
-      );
-      expect(pkg.scripts?.["forge:deploy:production"]).toBe(
-        "forge deploy create production --wait",
-      );
-      expect(pkg.scripts?.["forge:stages"]).toBe("forge stage list");
+      // ForgeGraph is opt-in (--forgegraph); see the ForgeGraph tests.
+      expect(pkg.scripts?.["forge:doctor"]).toBeUndefined();
       expect(pkg.scripts?.knip).toBeDefined();
       expect(pkg.scripts?.prepare).toBe(
         "git rev-parse --git-dir >/dev/null 2>&1 && lefthook install || true",
@@ -1697,6 +1878,55 @@ describe("create-gmacko-app scaffold", () => {
     }, 120000);
   });
 
+  it("strips only the CLI steps from a generated app's release workflow", () => {
+    const releaseWorkflow = fs.readFileSync(
+      path.resolve(process.cwd(), "../../.forgejo/workflows/release.yml"),
+      "utf8",
+    );
+    const pruned = removeWorkflowSteps(
+      releaseWorkflow,
+      SCAFFOLDER_RELEASE_STEPS,
+    );
+    const checkout = pruned
+      .split(/^ *- name: /m)
+      .find((step) => step.startsWith("Checkout\n"));
+
+    expect(checkout).toContain("token: ${{ secrets.GIT_API_TOKEN }}");
+
+    expect(pruned).not.toContain("packages/create-gmacko-app");
+    expect(pruned).not.toContain("release:cli:dry-run");
+    expect(pruned).toContain("- name: Install dependencies");
+    expect(pruned).toContain("run: pnpm install --frozen-lockfile");
+    expect(pruned).toContain(
+      "- name: Create Forgejo release PR or publish packages",
+    );
+    expect(pruned).toContain("NPM_TOKEN: ${{ secrets.NPM_TOKEN }}");
+    expect(pruned).not.toContain("template-tag.mjs");
+    expect(pruned).not.toContain("steps.cli-version");
+  });
+
+  it("tags the template at the commit that publishes a new CLI version", () => {
+    const releaseWorkflow = fs.readFileSync(
+      path.resolve(process.cwd(), "../../.forgejo/workflows/release.yml"),
+      "utf8",
+    );
+    const check = releaseWorkflow.indexOf("template-tag.mjs check");
+    const publish = releaseWorkflow.indexOf("forgejo.mjs release");
+    const tag = releaseWorkflow.indexOf("template-tag.mjs tag");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(publish);
+    expect(tag).toBeGreaterThan(publish);
+    expect(releaseWorkflow).toContain(
+      "if: steps.gate.outputs.publish == 'true' && steps.cli-version.outputs.unpublished == 'true'",
+    );
+    const script = fs.readFileSync(
+      path.resolve(process.cwd(), "scripts/template-tag.mjs"),
+      "utf8",
+    );
+    expect(script).toContain("const tag = `template-v${version}`;");
+    expect(script).not.toMatch(/execSync\(/);
+  });
+
   it("keeps the template release workflow scoped to the CLI package", () => {
     const releaseWorkflow = fs.readFileSync(
       path.resolve(process.cwd(), "../../.forgejo/workflows/release.yml"),
@@ -1742,9 +1972,7 @@ describe("create-gmacko-app scaffold", () => {
     expect(e2eWorkflow).toContain(
       'CLOUDFLARE_API_TOKEN="test-cloudflare-token"',
     );
-    expect(e2eWorkflow).toContain(
-      'EXPO_PUBLIC_POSTHOG_HOST="https://us.i.posthog.com"',
-    );
+    expect(e2eWorkflow).not.toMatch(/posthog/i);
     expect(e2eWorkflow).not.toContain("DATABASE_URL");
     expect(e2eWorkflow).not.toContain("NEXT_PUBLIC_");
     // The matrix: default, operators, minimal (web only), custom scope, full, mobile only.
@@ -1894,7 +2122,13 @@ describe("create-gmacko-app scaffold", () => {
       const appName = generateAppName("no-web");
       const result = await runCli({
         appName,
-        flags: ["--yes", "--no-install", "--no-git", "--no-web"],
+        flags: [
+          "--yes",
+          "--no-install",
+          "--no-git",
+          "--no-web",
+          "--forgegraph",
+        ],
         cwd: tempDir,
       });
 
@@ -1959,6 +2193,9 @@ describe("create-gmacko-app scaffold", () => {
         `${result.stderr}\n${result.stdout}`.slice(-2000),
       ).toBe(0);
       expect(fileExists(result.appPath, "apps/expo")).toBe(false);
+      expect(
+        fileExists(result.appPath, ".forgejo/workflows/mobile-production.yml"),
+      ).toBe(false);
       expect(fileExists(result.appPath, "apps/web")).toBe(true);
     }, 120000);
 
@@ -2066,6 +2303,26 @@ describe("create-gmacko-app scaffold", () => {
   });
 
   describe("integration options", () => {
+    it("should generate the analytics switches from the preset (Dataflare on, no PostHog)", async () => {
+      const result = await runCli({
+        appName: generateAppName("analytics-default"),
+        flags: ["--yes", "--no-install", "--no-git"],
+        cwd: tempDir,
+      });
+      appsToClean.push(result.appPath);
+      expect(
+        result.exitCode,
+        `${result.stderr}\n${result.stdout}`.slice(-2000),
+      ).toBe(0);
+      const config = readFile(
+        result.appPath,
+        "packages/config/src/integrations.ts",
+      );
+      expect(config).toContain("dataflare: true,");
+      expect(config).not.toMatch(/posthog/i);
+      expect(config).toContain("sentry: true,");
+    }, 120000);
+
     it("should configure integrations via --integrations flag", async () => {
       const appName = generateAppName("custom-integrations");
       const result = await runCli({
@@ -2075,7 +2332,7 @@ describe("create-gmacko-app scaffold", () => {
           "--no-install",
           "--no-git",
           "--integrations",
-          "sentry,posthog,stripe",
+          "sentry,dataflare,stripe",
         ],
         cwd: tempDir,
       });
@@ -2095,7 +2352,8 @@ describe("create-gmacko-app scaffold", () => {
       const integrationsContent = fs.readFileSync(integrationsPath, "utf-8");
 
       expect(integrationsContent).toContain("sentry: true");
-      expect(integrationsContent).toContain("posthog: true");
+      expect(integrationsContent).toContain("dataflare: true");
+      expect(integrationsContent).not.toMatch(/posthog/i);
       expect(integrationsContent).toContain("stripe: true");
       // The generated file is linted by the app's own `pnpm lint`, so the
       // template must not emit the shapes anti-slop rejects. The provider
@@ -2171,6 +2429,25 @@ describe("create-gmacko-app scaffold", () => {
       expect(webPkg.dependencies?.["@gmacko/monitoring"]).toBeDefined();
       expect(webPkg.dependencies?.["@gmacko/api"]).toBeDefined();
       expect(webProviders).not.toContain("@gmacko/analytics/web");
+      // The call sites import `~/lib/analytics`, which becomes a no-op with
+      // the same exports once the package is gone.
+      const webAnalytics = readFile(
+        result.appPath,
+        "apps/web/src/lib/analytics.ts",
+      );
+      expect(webAnalytics).not.toContain("@gmacko/analytics");
+      expect(webAnalytics).toContain("export const trackEvent");
+      expect(webAnalytics).toContain("export type ServerEvent");
+      if (fileExists(result.appPath, "apps/expo")) {
+        const expoAnalytics = readFile(
+          result.appPath,
+          "apps/expo/src/lib/analytics.ts",
+        );
+        expect(expoAnalytics).not.toContain("@gmacko/analytics");
+        expect(
+          fileExists(result.appPath, "apps/expo/src/lib/analytics-core.ts"),
+        ).toBe(false);
+      }
       expect(stripeWebhook).not.toContain("@gmacko/payments");
       expect(stripeWebhook).toContain("webhook not configured");
       expect(
@@ -2475,9 +2752,9 @@ describe("create-gmacko-app scaffold", () => {
       // @gmacko/emulate and workerd with wrangler, so a generated app hits
       // both on its very first install.
       const workspace = readFile(result.appPath, "pnpm-workspace.yaml");
-      expect(workspace).toContain("ignoredBuiltDependencies:");
-      expect(workspace).toContain("- redis-memory-server");
-      expect(workspace).toContain("- workerd");
+      expect(workspace).toContain("allowBuilds:");
+      expect(workspace).toContain("redis-memory-server: false");
+      expect(workspace).toContain("workerd: false");
     }, 120000);
   });
 
@@ -2503,11 +2780,119 @@ describe("create-gmacko-app scaffold", () => {
         "gmacko.integrations.json",
       );
 
-      expect(manifest.preset).toBeDefined();
+      expect(manifest.preset).toBe("recommended");
       expect(manifest.integrations).toBeDefined();
       expect(manifest.platforms).toEqual({ web: true, mobile: true });
       expect(manifest.scaffoldedAt).toBeDefined();
       expect(manifest.packageScope).toBe("@gmacko");
+    }, 120000);
+
+    it("writes app.spec.json: the validated spec, canonical and timestamp-free", async () => {
+      const appName = generateAppName("with-spec");
+      const result = await runCli({
+        appName,
+        flags: ["--yes", "--no-install", "--no-git", "--no-mobile"],
+        cwd: tempDir,
+      });
+      appsToClean.push(result.appPath);
+      expect(
+        result.exitCode,
+        `${result.stderr}\n${result.stdout}`.slice(-2000),
+      ).toBe(0);
+
+      const text = readFile(result.appPath, "app.spec.json");
+      const spec = parseSpec(text);
+      expect(spec).toEqual(
+        toSpec(appName, { platforms: { web: true, mobile: false } }),
+      );
+      expect(text).toBe(serializeSpec(spec));
+      expect(text).not.toMatch(/scaffoldedAt|\d{4}-\d{2}-\d{2}T/);
+
+      // The summary agrees with the spec.
+      const manifest = readJson<IntegrationManifest>(
+        result.appPath,
+        "gmacko.integrations.json",
+      );
+      expect(manifest.preset).toBe(spec.preset);
+      expect(manifest.platforms).toEqual(spec.platforms);
+      expect(manifest.analytics).toEqual(spec.analytics);
+      expect(manifest.integrations.dataflare).toBe(true);
+      expect(manifest.integrations.forgegraph).toBe(spec.forgegraph.enabled);
+      expect(Object.keys(manifest)).not.toContain("tanstackStart");
+    }, 120000);
+
+    it("writes app.lock.json last: the engine's record of what it wrote", async () => {
+      const appName = generateAppName("with-lock");
+      const result = await runCli({
+        appName,
+        flags: ["--yes", "--no-install", "--no-git", "--no-mobile"],
+        cwd: tempDir,
+      });
+      appsToClean.push(result.appPath);
+      expect(
+        result.exitCode,
+        `${result.stderr}\n${result.stdout}`.slice(-2000),
+      ).toBe(0);
+
+      const lock = parseLock(readFile(result.appPath, "app.lock.json"));
+      const cli = readJson<{ version: string }>(
+        path.resolve(process.cwd()),
+        "package.json",
+      );
+      expect(lock.cli).toBe(cli.version);
+      // --no-install: dependencies are still to be installed.
+      expect(lock.install).toBe("pending");
+      const ids = Object.keys(lock.capabilities);
+      expect(ids).toContain("app.base");
+      expect(ids).toContain("platform.web");
+      expect(ids).not.toContain("platform.mobile");
+      // Without --prune an unselected integration stays in the tree; the
+      // lock owns it as retained, so a later `add stripe` claims it.
+      expect(fileExists(result.appPath, "packages/payments")).toBe(true);
+      expect(lock.capabilities.stripe?.retained).toBe(true);
+      expect(
+        lock.capabilities.stripe?.files["packages/payments/package.json"],
+      ).toMatch(/^[0-9a-f]{64}$/);
+      expect(lock.capabilities["platform.web"]?.retained).toBeUndefined();
+      // The tests scaffold from this checkout: a local template, pinned by
+      // the CLI version and a digest of its content.
+      for (const record of Object.values(lock.capabilities)) {
+        expect(record.templateRef).toMatch(
+          new RegExp(
+            `^npm:create-gmacko-app@${cli.version.replaceAll(".", "\\.")}\\+sha256:[0-9a-f]{64}$`,
+          ),
+        );
+        expect(record.ownership).toBe("verified");
+      }
+      expect(
+        lock.capabilities["platform.web"]?.files["apps/web/src/router.tsx"],
+      ).toMatch(/^[0-9a-f]{64}$/);
+    }, 120000);
+
+    // The preset was derived from sentry && analytics, so any other choice
+    // with both (or a named preset without them) was recorded wrong.
+    it("records the chosen preset, not one guessed from the integrations", async () => {
+      const result = await runCli({
+        appName: generateAppName("manifest-custom"),
+        flags: [
+          "--yes",
+          "--no-install",
+          "--no-git",
+          "--integrations",
+          "sentry,dataflare",
+        ],
+        cwd: tempDir,
+      });
+      appsToClean.push(result.appPath);
+      expect(
+        result.exitCode,
+        `${result.stderr}\n${result.stdout}`.slice(-2000),
+      ).toBe(0);
+      const manifest = readJson<IntegrationManifest>(
+        result.appPath,
+        "gmacko.integrations.json",
+      );
+      expect(manifest.preset).toBe("custom");
     }, 120000);
   });
 });

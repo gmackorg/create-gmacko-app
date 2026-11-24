@@ -20,7 +20,7 @@
   "dependencies": {
     "@gmacko/config": "workspace:*",
     "@gmacko/logging": "workspace:*",
-    "resend": "^6.9.4"
+    "resend": "6.39.0"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

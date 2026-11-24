@@ -45,6 +45,10 @@ export default defineConfig(async () => {
       // migration rehearsal. A guarded-write race that is ~10ms locally
       // timed out there with no assertion failure.
       testTimeout: 20_000,
+      // beforeAll applies the flattened migrations through the same bridge;
+      // module import alone took ~98s of CPU across this suite locally, and a
+      // shared CI runner pushed the hook past vitest's 10s default (run 655).
+      hookTimeout: 60_000,
     },
   };
 });

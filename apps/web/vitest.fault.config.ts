@@ -32,10 +32,12 @@ export default defineConfig(async () => {
           compatibilityDate: "2026-08-22",
           compatibilityFlags: ["nodejs_compat"],
           d1Databases: ["DB"],
+          // gmacko:begin storage.web.fault-bucket
           // The upload scenario wraps this in `createR2FaultProxy`, so it has
           // to be a genuine bucket. Keep the name in step with
           // apps/web/wrangler.jsonc's `r2_buckets`.
           r2Buckets: ["BUCKET"],
+          // gmacko:end storage.web.fault-bucket
           bindings: {
             STAGE: "development",
             TEST_MIGRATIONS: migrations,

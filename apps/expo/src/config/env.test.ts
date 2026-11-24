@@ -10,7 +10,6 @@ function config(overrides: {
   environment: AppEnvironment;
   apiUrl?: string;
   sentryDsn?: string;
-  posthogKey?: string;
 }) {
   const environment = overrides.environment;
   // `apiUrl` is required on EnvironmentConfig, so a missing one is not a case
@@ -29,8 +28,6 @@ function config(overrides: {
         "sentryDsn" in overrides
           ? overrides.sentryDsn
           : "https://key@sentry.io/1",
-      posthogKey: "posthogKey" in overrides ? overrides.posthogKey : "phc_test",
-      posthogHost: "https://us.i.posthog.com",
     },
   };
 }
@@ -43,7 +40,6 @@ describe("collectEnvironmentErrors", () => {
           environment: "development",
           apiUrl: "https://api.yourapp.com",
           sentryDsn: undefined,
-          posthogKey: undefined,
         }),
       ),
     ).toEqual([]);
@@ -62,18 +58,22 @@ describe("collectEnvironmentErrors", () => {
     expect(errors.some((e) => e.includes("placeholder"))).toBe(true);
   });
 
-  it("requires HTTPS + Sentry + PostHog in preview", () => {
+  it("requires HTTPS + Sentry in preview", () => {
     const errors = collectEnvironmentErrors(
       config({
         environment: "preview",
         apiUrl: "http://staging.example.com",
         sentryDsn: undefined,
-        posthogKey: undefined,
       }),
     );
     expect(errors.some((e) => e.includes("HTTPS"))).toBe(true);
     expect(errors.some((e) => e.includes("Sentry"))).toBe(true);
-    expect(errors.some((e) => e.includes("PostHog"))).toBe(true);
+  });
+
+  it("does not require an analytics project (Dataflare stays off without one)", () => {
+    expect(
+      collectEnvironmentErrors(config({ environment: "production" })),
+    ).toEqual([]);
   });
 });
 
@@ -97,7 +97,6 @@ describe("validateEnvironment", () => {
           environment: "development",
           apiUrl: "https://api.yourapp.com",
           sentryDsn: undefined,
-          posthogKey: undefined,
         }),
       ),
     ).not.toThrow();

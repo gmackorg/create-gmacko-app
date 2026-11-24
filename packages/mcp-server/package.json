@@ -1,6 +1,6 @@
 {
   "name": "@gmacko/mcp-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -11,7 +11,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts",
+    "build": "tsup src/index.ts --format esm",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "dev": "tsup src/index.ts --format esm --watch",
     "format": "biome check .",
@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@gmacko/operator-core": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.27.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -31,8 +31,8 @@
     "@gmacko/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "oxlint": "catalog:",
-    "tsup": "^8.5.1",
-    "tsx": "^4.21.0",
+    "tsup": "9.0.0",
+    "tsx": "4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

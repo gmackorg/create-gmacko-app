@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { analytics } from "~/lib/analytics";
 import { authClient } from "~/utils/auth";
 import { parsePairingQR } from "~/utils/pairing";
 import { setToken } from "~/utils/session-store";
@@ -87,6 +88,7 @@ export default function PairDeviceScreen() {
   const confirmPairing = useCallback(async () => {
     if (!pendingAuth) return;
     setToken(pendingAuth.token);
+    analytics.track("device_paired");
     // getSession now reads the stored bearer (fetchOptions.auth.token) and
     // updates the session atom useSession() subscribes to.
     await authClient.getSession();

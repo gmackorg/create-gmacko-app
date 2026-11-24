@@ -9,6 +9,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { authClient } from "~/auth/client";
+import { resetUser } from "~/lib/analytics";
 import { queries } from "~/lib/api";
 import { useSession } from "~/lib/session";
 import { signOut } from "~/server/actions";
@@ -161,6 +162,8 @@ export function SignOutButton() {
         setBusy(true);
         try {
           await signOut();
+          // A new anonymous id from here on, before anything else is sent.
+          resetUser();
           // The viewer changed: every cached answer is refetched as the
           // anonymous visitor (mounted screens follow the refetch; a cache
           // `clear()` would leave them holding the old data), then the

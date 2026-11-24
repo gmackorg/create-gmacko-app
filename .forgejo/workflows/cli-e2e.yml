@@ -27,8 +27,8 @@ on:
     - cron: "0 2 * * *" # 2 AM UTC daily
 
 concurrency:
-  group: cli-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The mock .env every scaffold gets. It mirrors .env.example: the web lane
@@ -43,11 +43,6 @@ env:
     AUTH_GOOGLE_ID="test-google-client-id"
     AUTH_GOOGLE_SECRET="test-google-client-secret"
     BYPASS_MAGIC_LINK="true"
-    VITE_POSTHOG_HOST="https://us.i.posthog.com"
-    EXPO_PUBLIC_POSTHOG_HOST="https://us.i.posthog.com"
-    EXPO_PUBLIC_POSTHOG_KEY_DEV="phc_test_dev"
-    EXPO_PUBLIC_POSTHOG_KEY_STAGING="phc_test_staging"
-    EXPO_PUBLIC_POSTHOG_KEY_PROD="phc_test_prod"
     EXPO_PUBLIC_SENTRY_DSN_DEV="https://test@example.ingest.sentry.io/123"
     EXPO_PUBLIC_SENTRY_DSN_STAGING="https://test@example.ingest.sentry.io/456"
     EXPO_PUBLIC_SENTRY_DSN_PROD="https://test@example.ingest.sentry.io/789"
@@ -88,6 +83,11 @@ jobs:
           path: packages/create-gmacko-app/dist
           retention-days: 1
 
+  # CREA-17: pull requests run Default and Full Config, which cover the
+  # default scaffold and the widest feature set. The other five lanes cost
+  # about 30 runner-minutes per push on a shared, saturated CI host. They
+  # run on main and release/* pushes, nightly, manual dispatch, and on a PR
+  # labelled `full-e2e` (from its next push).
   e2e-default:
     name: E2E - Default (web + mobile)
     needs: build-cli
@@ -122,8 +122,9 @@ jobs:
           export CREATE_GMACKO_APP_TEMPLATE_REPO="$PWD"
           mkdir -p /tmp/e2e-test
           cd /tmp/e2e-test
+          # ForgeGraph is opt-in; the metadata and forge:* checks below need it.
           node ${{ github.workspace }}/packages/create-gmacko-app/dist/index.js test-app-default \
-            --yes --no-git
+            --yes --no-git --forgegraph
         env:
           CI: "true"
 
@@ -211,6 +212,7 @@ jobs:
   e2e-operators:
     name: E2E - Operator Lane
     needs: build-cli
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -286,6 +288,7 @@ jobs:
   e2e-minimal:
     name: E2E - Minimal (web only)
     needs: build-cli
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -352,6 +355,7 @@ jobs:
   e2e-custom-scope:
     name: E2E - Custom Package Scope
     needs: build-cli
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -385,7 +389,7 @@ jobs:
           cd /tmp/e2e-test
           node ${{ github.workspace }}/packages/create-gmacko-app/dist/index.js test-app-scope \
             --yes --no-git \
-            --no-mobile --prune --operator-lane \
+            --no-mobile --prune --operator-lane --forgegraph \
             --package-scope "@mycompany" \
             --integrations ""
         env:
@@ -464,7 +468,7 @@ jobs:
           node ${{ github.workspace }}/packages/create-gmacko-app/dist/index.js test-app-full \
             --yes --no-git \
             --saas-bootstrap \
-            --integrations "sentry,posthog,stripe,revenuecat,notifications,email,storage" \
+            --integrations "sentry,dataflare,stripe,revenuecat,notifications,email,storage" \
             --email-provider resend
         env:
           CI: "true"
@@ -474,7 +478,6 @@ jobs:
           printf '%s' "$MOCK_ENV" > .env
           cat >> .env << 'EOF'
           SENTRY_DSN="https://test@test.ingest.sentry.io/test"
-          VITE_POSTHOG_KEY="phc_test"
           STRIPE_SECRET_KEY="sk_test_123"
           RESEND_API_KEY="re_test_123"
           EOF
@@ -518,6 +521,7 @@ jobs:
   e2e-mobile-only:
     name: E2E - Mobile Only
     needs: build-cli
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -586,6 +590,7 @@ jobs:
   e2e-mobile-pruned:
     name: E2E - Mobile Only, Pruned
     needs: build-cli
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -700,14 +705,17 @@ jobs:
             echo "- :x: Mobile only, pruned" >> $GITHUB_STEP_SUMMARY
           fi
 
-          # Fail if any test failed
+          # Fail if any test failed. A pull request's subset run (CREA-17)
+          # skips five lanes by design; those may be skipped but not fail.
+          FULL="${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e') }}"
+          optional_ok() { [ "$1" = "success" ] || { [ "${FULL}" != "true" ] && [ "$1" = "skipped" ]; }; }
           if [ "${{ needs.e2e-default.result }}" != "success" ] || \
-             [ "${{ needs.e2e-operators.result }}" != "success" ] || \
-             [ "${{ needs.e2e-minimal.result }}" != "success" ] || \
-             [ "${{ needs.e2e-custom-scope.result }}" != "success" ] || \
+             ! optional_ok "${{ needs.e2e-operators.result }}" || \
+             ! optional_ok "${{ needs.e2e-minimal.result }}" || \
+             ! optional_ok "${{ needs.e2e-custom-scope.result }}" || \
              [ "${{ needs.e2e-full.result }}" != "success" ] || \
-             [ "${{ needs.e2e-mobile-only.result }}" != "success" ] || \
-             [ "${{ needs.e2e-mobile-pruned.result }}" != "success" ]; then
+             ! optional_ok "${{ needs.e2e-mobile-only.result }}" || \
+             ! optional_ok "${{ needs.e2e-mobile-pruned.result }}"; then
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "**Some E2E tests failed!**" >> $GITHUB_STEP_SUMMARY
             exit 1

@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@forgegraph/runtime": "workspace:*",
-    "effect": "4.0.3"
+    "effect": "4.1.4"
   },
   "devDependencies": {
     "@gmacko/tsconfig": "workspace:*",

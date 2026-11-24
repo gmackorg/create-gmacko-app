@@ -39,11 +39,11 @@ create-gmacko-app is a CLI tool that bootstraps a production-ready, full-stack a
 | `--saas-operator-apis`                   | Mark the app runtime as exposing operator API capability layers (implies `--operator-lane`)                         |
 | `--saas-bootstrap`                       | Add the optional Claude SaaS bootstrap pack (`/office-hours` -> optional `/autoplan` -> `/design-consultation` + local follow-up skills) |
 | `--operator-lane`                        | Add the optional operator lane: CLI + MCP wrappers over the app's HTTP API (admin-scoped API keys)                  |
-| `--forgegraph`                           | Enable ForgeGraph integrations (health, logging, OTEL)                                                               |
-| `--forgegraph-server <url>`              | Write a ForgeGraph server URL into `.forgegraph.yaml`                                                               |
-| `--forgegraph-preview-domain <domain>`   | Write the preview domain placeholder into `.forgegraph.yaml`                                                        |
-| `--forgegraph-production-domain <domain>`| Write the production domain placeholder into `.forgegraph.yaml`                                                     |
-| `--integrations <list>`                  | Comma-separated list of integrations (sentry, posthog, stripe, revenuecat, notifications, email, realtime, storage) |
+| `--forgegraph`                           | Enable ForgeGraph deployment: write `.forgegraph.yaml` and the `forge:*` scripts (default: off)                     |
+| `--forgegraph-server <url>`              | Write a ForgeGraph server URL into `.forgegraph.yaml` (implies `--forgegraph`)                                      |
+| `--forgegraph-preview-domain <domain>`   | Write the preview domain into `.forgegraph.yaml` (implies `--forgegraph`)                                           |
+| `--forgegraph-production-domain <domain>`| Write the production domain into `.forgegraph.yaml` (implies `--forgegraph`)                                        |
+| `--integrations <list>`                  | Comma-separated list of integrations (sentry, dataflare, forgegraph, stripe, revenuecat, notifications, email, realtime, storage). `dataflare`/`posthog` apply to every platform; listing both is explicit dual capture |
 | `--email-provider <provider>`            | Email provider (resend, sendgrid)                                                                                   |
 | `--storage-provider <provider>`          | Storage provider (r2)                                                                                               |
 | `--package-scope <scope>`                | Package scope (default: @gmacko)                                                                                    |
@@ -54,7 +54,14 @@ create-gmacko-app is a CLI tool that bootstraps a production-ready, full-stack a
 
 ### Recommended Setup (Default)
 
-Includes the web app, Expo, Sentry, and PostHog.
+Includes the web app, Expo, Sentry, and Dataflare analytics and feature flags on each platform.
+
+| Preset        | Integrations                         | Analytics (web / native)        |
+| :------------ | :----------------------------------- | :------------------------------ |
+| `core`        | none                                 | none                            |
+| `recommended` | Sentry                               | Dataflare on each platform      |
+| `everything`  | all (realtime is Node-only)          | Dataflare on each platform      |
+| `custom`      | your choice                          | per platform: none or Dataflare |
 
 ```bash
 pnpm dlx create-gmacko-app@latest my-app
@@ -73,7 +80,7 @@ pnpm dlx create-gmacko-app@latest my-app --integrations ""
 Enable all Workers-compatible integrations.
 
 ```bash
-pnpm dlx create-gmacko-app@latest my-app --integrations sentry,posthog,stripe,revenuecat,notifications,email,storage
+pnpm dlx create-gmacko-app@latest my-app --integrations sentry,dataflare,stripe,revenuecat,notifications,email,storage
 ```
 
 ### Web Only Setup
@@ -121,6 +128,37 @@ pnpm dlx create-gmacko-app@latest my-app \
   --saas-launch \
   --saas-referrals
 ```
+
+## Managing An Existing App
+
+The package also installs a `gmacko` bin; `gmacko <command>` and
+`create-gmacko-app <command>` run the same handlers. Run them from the app
+root (or pass `--cwd <dir>`). `add`, `doctor`, `upgrade` and `adopt` are
+reserved and cannot be app names.
+
+| Command | What it does |
+| --- | --- |
+| `create-gmacko-app <name> --plan [--json]` | Prints the reconcile plan for the flags (defaults as with `--yes`); writes nothing |
+| `gmacko add <name> [--plan [--json]] [--yes] [--force] [--no-install]` | Edits `app.spec.json` (`dataflare`, `sentry`, `stripe`, `revenuecat`, `notifications`, `email`, `realtime`, `storage`, `forgegraph`, `operator-lane`, `ai`, `saas-bootstrap`, `provision`, or an `analytics.<provider>-<web\|native>` id) and installs what it selects from the lock's template ref |
+| `gmacko doctor [--json]` | Read-only: each capability is `ok`, `drifted` (files/regions listed), `missing`, `unconfigured` or `unknown`; reports unverified ownership and `install: pending` |
+| `gmacko upgrade [--plan [--json]] [--yes] [--force] [--no-install]` | Moves capabilities to `template-v<cli version>` (`CREATE_GMACKO_APP_TEMPLATE_REF` overrides); edited capabilities and what depends on them are skipped and shown as a unified diff |
+| `gmacko adopt [--baseline <template-ref>] [--yes]` | For an app without `app.spec.json`: infers a draft spec from `gmacko.integrations.json` and the file tree, then writes it and an `unverified` lock; `--baseline` claims files and regions byte-equal to that template ref |
+
+Writes need a clean git tree (or `--force`) and refuse while another apply
+holds `.foundry/apply.lock`. Dataflare is `unconfigured` until `.env`
+(over `.env.example`) sets `VITE_DATAFLARE_HOST` + `VITE_DATAFLARE_PROJECT`
+or `DATAFLARE_HOST` + `DATAFLARE_PROJECT` (web), or
+`EXPO_PUBLIC_DATAFLARE_PROJECT` (Expo).
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Done, plan printed, or `doctor` found nothing drifted or missing |
+| 1 | `doctor` found drift or missing capabilities; or cancelled / `--yes` needed without a terminal |
+| 2 | `app.spec.json` / `app.lock.json` invalid (field path + rule), unknown `add` name, unresolvable spec |
+| 3 | Not managed yet (run `adopt`), or `adopt` on an app that already is |
+| 4 | Refused before writing: dirty tree, apply lock held, mixed template refs, region conflict, stale plan |
+| 5 | Template could not be fetched; nothing written |
+| 6 | Apply failed after writing; lock unchanged; written files and a restore command printed |
 
 ## Tech Stack
 
@@ -189,7 +227,7 @@ pnpm --filter @gmacko/ui storybook
 ## Optional Integrations
 
 - **Monitoring**: Sentry (`@sentry/cloudflare` in the Worker, `@sentry/react` in the browser, `@sentry/react-native` in Expo)
-- **Analytics**: PostHog
+- **Analytics and feature flags**: Dataflare (PostHog was removed; `posthog` in `--integrations` is an alias for `dataflare`)
 - **Payments**: Stripe (web; webhook route `POST /api/webhooks/stripe`)
 - **Mobile Subscriptions**: RevenueCat (mobile)
 - **Communication**: Push notifications (Expo) and Email (Resend/SendGrid)
@@ -205,10 +243,10 @@ The source code is available on GitHub: [https://github.com/gmackorg/create-gmac
 Generated apps are guided toward:
 
 - ForgeGraph as the deployment control plane: one Cloudflare Worker and one D1 database per stage (`<app>-web-staging`, `<app>-web`; PR previews share `<app>-web-preview`)
-- a generated `.forgegraph.yaml` with the `d1` database contract, `cloudflare-workers` stage targets, the health URL, and operator notes as comments
+- with `--forgegraph` (opt-in), a generated `.forgegraph.yaml` with the `d1` database contract, `cloudflare-workers` stage targets, the health URL, and operator notes as comments
 - `scripts/deploy-stage.mjs` as the single migrate-then-deploy sequence (`pnpm deploy:staging`, `pnpm deploy:production`); ForgeGraph runs the same script
 - stage secrets in ForgeGraph, pushed to the Worker with `pnpm secrets:push --stage <stage>`
-- `forge:init`, `forge:doctor`, `forge:status`, `forge:diff`, `forge:apply`, `forge:pull`, `forge:stages`, `forge:deploy:staging`, and `forge:deploy:production` as the repo-level ForgeGraph command surface
+- with `--forgegraph`, `forge:init`, `forge:doctor`, `forge:status`, `forge:diff`, `forge:apply`, `forge:pull`, `forge:stages`, `forge:deploy:staging`, and `forge:deploy:production` as the repo-level ForgeGraph command surface
 - Expo development-build scripts and an app-local mobile README geared around Expo Orbit
 - Expo Sign in with Apple scaffolding, in-app account deletion, and `check:app-store` placeholder validation for App Store readiness
 - `jj` as the default repo shape, with colocated Git compatibility for GitHub and other tooling
@@ -237,7 +275,7 @@ pnpm check:release
 pnpm e2e:cli:full
 ```
 
-`pnpm check:release` keeps validation scoped to `packages/create-gmacko-app` and the publish tarball. `pnpm e2e:cli:full` runs the slower generated-app suite locally with `RUN_E2E=true`. Full generated-app smoke coverage is handled in [../../.forgejo/workflows/cli-e2e.yml](../../.forgejo/workflows/cli-e2e.yml): default (web + mobile), operator lane, minimal (web only), custom scope, full, and mobile-only scaffolds, including ForgeGraph script smoke checks, auth/db bootstrap checks, a local D1 migrate + seed + Workers test run, a fake-wrangler migrate-then-deploy smoke, and Expo dev-client/config smoke checks. The workflow also exposes a manual `RUN_E2E=true` job for the full `src/__tests__/e2e.test.ts` suite.
+`pnpm check:release` keeps validation scoped to `packages/create-gmacko-app` and the publish tarball. `pnpm e2e:cli:full` runs the slower generated-app suite locally with `RUN_E2E=true`. Full generated-app smoke coverage is handled in [../../.forgejo/workflows/cli-e2e.yml](../../.forgejo/workflows/cli-e2e.yml): default (web + mobile), operator lane, minimal (web only), custom scope, full, and mobile-only scaffolds, including ForgeGraph script smoke checks, auth/db bootstrap checks, a local D1 migrate + seed + Workers test run, a fake-wrangler migrate-then-deploy smoke, and Expo dev-client/config smoke checks. Pull requests run the default and full lanes only; every lane runs on main, nightly, on manual dispatch, and on a PR labelled `full-e2e` (CREA-17). The workflow also exposes a manual `RUN_E2E=true` job for the full `src/__tests__/e2e.test.ts` suite.
 
 ## License
 

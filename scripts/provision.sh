@@ -67,11 +67,11 @@ echo "=== Optional Integrations ==="
 echo "Configure these based on your gmacko.integrations.json settings."
 echo ""
 
-# PostHog (if enabled)
-echo "PostHog Analytics:"
-echo "  Create project at https://posthog.com"
-prompt_env "VITE_POSTHOG_KEY" "PostHog Project API Key"
-prompt_env "VITE_POSTHOG_HOST" "PostHog Host (e.g., https://us.i.posthog.com)"
+# Dataflare (analytics + feature flags)
+echo "Dataflare Analytics:"
+echo "  Use your Dataflare collector (e.g. https://observe.gmac.io) and project id"
+prompt_env "VITE_DATAFLARE_HOST" "Dataflare host (collector URL, or /_glass with the service binding)"
+prompt_env "VITE_DATAFLARE_PROJECT" "Dataflare project id"
 
 # Sentry (if enabled)
 echo ""

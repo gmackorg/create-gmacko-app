@@ -94,7 +94,40 @@ export interface AuthOptions {
   readonly extraPlugins?: ReadonlyArray<AuthPluginLike> | undefined;
   /** Sink for better-auth API errors; defaults to `console.error`. */
   readonly onError?: ((error: AuthApiError) => void) | undefined;
+  /**
+   * Sends a product-analytics event once a user row is created (any sign-in
+   * method): `user_signed_up` with the deterministic id `signup:<userId>`.
+   * Injected by the app (apps/web hands in its `DataflareCapture`, scheduled
+   * on `Background`); this package imports no platform or analytics SDK.
+   * It must not throw, and anything it does throw is swallowed: analytics
+   * never fails a sign-up.
+   */
+  readonly captureEvent?:
+    | ((event: SignupEvent) => void | Promise<void>)
+    | undefined;
 }
+
+/**
+ * The analytics event a new user row produces. Structurally the
+ * `user_signed_up` member of `@gmacko/analytics`'s `ServerEvent`: no
+ * properties, and the person only as their opaque id.
+ */
+export interface SignupEvent {
+  readonly event: "user_signed_up";
+  readonly id: `signup:${string}`;
+  readonly distinctId: string;
+  readonly userId: string;
+  readonly props: Readonly<Record<string, never>>;
+}
+
+/** The `user_signed_up` event for this user id. */
+export const signupEvent = (userId: string): SignupEvent => ({
+  event: "user_signed_up",
+  id: `signup:${userId}`,
+  distinctId: userId,
+  userId,
+  props: {},
+});
 
 /**
  * A better-auth API failure as an `Error`. better-auth raises `APIError` (an
@@ -227,6 +260,22 @@ export function makeAuth(options: AuthOptions, db: PlainDatabase) {
     }),
     baseURL: options.baseUrl,
     secret: options.secret,
+    databaseHooks: {
+      user: {
+        create: {
+          // Runs after the row is written, so the event records a fact.
+          after: async (created: { readonly id: string }) => {
+            const capture = options.captureEvent;
+            if (!capture) return;
+            try {
+              await capture(signupEvent(created.id));
+            } catch {
+              // Analytics is best effort; a sign-up never fails on it.
+            }
+          },
+        },
+      },
+    },
     user: {
       additionalFields: {
         // Mirrors `user.role` in @gmacko/db's auth-schema so the session's

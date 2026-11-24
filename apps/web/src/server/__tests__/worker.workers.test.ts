@@ -43,13 +43,21 @@ const context = () => {
   };
 };
 
-/** Sentry options whose transport keeps every envelope in `sent`. */
+/**
+ * Sentry options whose transport keeps every envelope in `sent`.
+ * @sentry/cloudflare 11 reuses one client per isolate, built from the first
+ * invocation's options; these tests vary the DSN and transport per
+ * invocation, so they opt out of that cache (`cacheClient: false`, the SDK's
+ * documented switch for per-invocation options). The production worker
+ * passes the same options every time and keeps the cache.
+ */
 const sentryTo = (sent: string[]): Sentry.CloudflareOptions => ({
   ...sentryWorkerOptions({
     dsn: "https://public@o1.ingest.sentry.io/1",
     environment: "test",
     release: "0.0.0-test",
   }),
+  cacheClient: false,
   transport: (options) =>
     Sentry.createTransport(options, async (request) => {
       sent.push(String(request.body));

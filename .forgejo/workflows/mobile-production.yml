@@ -1,11 +1,19 @@
 name: Mobile Production Build
 
-# Production mobile builds are produced ONLY through CI. This workflow is the
-# single sanctioned path to a store build for apps/expo. Development and preview
-# builds run anywhere (locally or via a runner); they never reach this workflow.
+# Store builds of apps/expo are produced by Preflight: CI only checks the
+# build profile and asks Preflight to build the pushed commit on its runner
+# fleet (signing from the Preflight vault, upload to TestFlight / Google Play).
+# Development builds stay local (`expo run:*` or `preflight prove-app`); they
+# never reach this workflow. See docs/mobile/preflight-release.md.
 #
-# Requires an EXPO_TOKEN repository secret. Removed automatically by
-# create-gmacko-app when the mobile (Expo) lane is not selected.
+# Requires repository secrets:
+#   PREFLIGHT_TOKEN   a Preflight workspace token (gmk_…)
+#   PREFLIGHT_APP_ID  the app's Preflight id (pfapp_…)
+# The build profiles themselves (apps/expo/preflight/build-profiles.json) must
+# already be uploaded: `pnpm --filter @gmacko/expo preflight:profiles`.
+#
+# Plain HTTP (POST /api/preflight/v1/apps/:id/store-builds); no Preflight CLI
+# or Apple/Google credentials are needed in CI.
 
 on:
   workflow_dispatch:
@@ -18,8 +26,16 @@ on:
           - ios
           - android
         default: all
+      lane:
+        description: "Preflight lane (internal, beta = TestFlight/Play beta, store)"
+        type: choice
+        options:
+          - internal
+          - beta
+          - store
+        default: beta
       submit:
-        description: "Submit the build to the store after it completes"
+        description: "Upload the build to the store after it completes"
         type: boolean
         default: false
   push:
@@ -28,11 +44,14 @@ on:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
+env:
+  PREFLIGHT_URL: https://preflight.forgegraf.com
+
 jobs:
   build:
-    name: EAS production build
+    name: Preflight store build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/expo
@@ -40,51 +59,36 @@ jobs:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
       - name: Setup Node.js
         uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
         with:
           node-version-file: ".nvmrc"
-          cache: "pnpm"
 
-      - name: Setup EAS
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-expo@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      # Fail fast before a 20-minute cloud build if observability/API config is
-      # missing or points at the scaffold placeholder host. When the values live
-      # only in EAS secrets (not visible here), this passes with a warning and
-      # the runtime boot guard in src/config/env-validation.ts is the backstop.
+      # Fail fast before a runner build if the lane's profile has no
+      # observability/API config or points at the scaffold placeholder host.
+      # The runtime boot guard in src/config/env-validation.ts is the backstop.
       - name: Observability gate
-        run: node ./scripts/check-observability.mjs production
+        run: node ./scripts/check-observability.mjs "${{ github.event.inputs.lane || 'beta' }}"
+
+      - name: Queue Preflight store builds
         env:
-          EXPO_PUBLIC_PRODUCTION_API_URL: ${{ secrets.EXPO_PUBLIC_PRODUCTION_API_URL }}
-          EXPO_PUBLIC_SENTRY_DSN_PROD: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_PROD }}
-          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
-          EXPO_PUBLIC_POSTHOG_KEY_PROD: ${{ secrets.EXPO_PUBLIC_POSTHOG_KEY_PROD }}
-          EXPO_PUBLIC_POSTHOG_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_KEY }}
-
-      - name: EAS build (production)
+          PREFLIGHT_TOKEN: ${{ secrets.PREFLIGHT_TOKEN }}
+          PREFLIGHT_APP_ID: ${{ secrets.PREFLIGHT_APP_ID }}
+          PLATFORM: ${{ github.event.inputs.platform || 'all' }}
+          LANE: ${{ github.event.inputs.lane || 'beta' }}
+          SUBMIT: ${{ github.event.inputs.submit || 'false' }}
         run: |
-          eas build \
-            --profile production \
-            --platform ${{ github.event.inputs.platform || 'all' }} \
-            --non-interactive \
-            --no-wait
-
-      - name: EAS submit (production)
-        if: github.event.inputs.submit == 'true'
-        run: |
-          eas submit \
-            --profile production \
-            --platform ${{ github.event.inputs.platform || 'all' }} \
-            --non-interactive \
-            --latest
+          set -euo pipefail
+          if [ "$PLATFORM" = "all" ]; then platforms="ios android"; else platforms="$PLATFORM"; fi
+          # Without submit, Preflight builds and signs but does not upload.
+          destination=""
+          if [ "$SUBMIT" != "true" ]; then destination=',"destination":"none"'; fi
+          for platform in $platforms; do
+            echo "Queueing ${platform}/${LANE} store build of ${GITHUB_SHA:0:8}"
+            curl -fsS -X POST \
+              "${PREFLIGHT_URL}/api/preflight/v1/apps/${PREFLIGHT_APP_ID}/store-builds" \
+              -H "authorization: Bearer ${PREFLIGHT_TOKEN}" \
+              -H "content-type: application/json" \
+              -d "{\"platform\":\"${platform}\",\"lane\":\"${LANE}\",\"gitRef\":\"${GITHUB_SHA}\"${destination}}"
+            echo
+          done

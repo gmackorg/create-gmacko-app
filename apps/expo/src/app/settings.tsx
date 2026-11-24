@@ -25,6 +25,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { analytics } from "~/lib/analytics";
 import { mutations, queries } from "~/utils/api";
 import { authClient } from "~/utils/auth";
 import { setLocale } from "~/utils/i18n";
@@ -665,6 +666,7 @@ function AccountSection() {
   const { mutate: deleteAccount, isPending } = useMutation({
     ...mutations.settings.deleteAccount(),
     onSuccess: async () => {
+      analytics.track("account_deleted");
       await authClient.signOut();
       Alert.alert("Account deleted", "Your account has been deleted.");
     },
