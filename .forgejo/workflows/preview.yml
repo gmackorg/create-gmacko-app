@@ -47,7 +47,7 @@ name: Preview Deploy
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
     branches: [main]
   # Reset the shared preview database: weekly, and on demand.
   schedule:
@@ -59,12 +59,15 @@ on:
         type: boolean
         default: false
 
+# One group per PR: a newer push (or closing the PR) cancels the older
+# upload, so only the latest head is uploaded. A cancel can stop
+# `migrate:remote` between migrations; wrangler records each applied one in
+# `d1_migrations`, so the next preview run or reset applies the rest.
+# Scheduled and manual resets share the `preview-` group and are never
+# cancelled.
 concurrency:
-  group: preview-${{ github.event.pull_request.number || github.ref }}
-  # Never cancel a run in flight: it may be inside `migrate:remote` against
-  # the shared preview D1, and a half-applied migration is not something a
-  # rerun can reason about.
-  cancel-in-progress: false
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -73,8 +76,13 @@ env:
 jobs:
   preview:
     name: Upload preview version
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # A closed or merged PR has nothing to upload; its run only cancels any
+    # upload still in flight for that PR.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.merged != true
+    runs-on: apps
     timeout-minutes: 20
     permissions:
       contents: read
@@ -83,17 +91,14 @@ jobs:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Skip without Cloudflare credentials
         id: creds
@@ -113,7 +118,6 @@ jobs:
         id: upload
         if: steps.creds.outputs.ok == 'true'
         env:
-          VITE_POSTHOG_KEY: ${{ vars.PREVIEW_POSTHOG_KEY }}
           VITE_SENTRY_DSN: ${{ vars.PREVIEW_SENTRY_DSN }}
         run: |
           set -o pipefail
@@ -145,7 +149,7 @@ jobs:
     if: >-
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.reset)
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 15
     permissions:
       contents: read
@@ -153,17 +157,14 @@ jobs:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Skip without Cloudflare credentials
         id: creds

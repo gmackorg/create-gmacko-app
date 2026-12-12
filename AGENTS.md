@@ -41,10 +41,14 @@ This repository is set up to work well with `Codex`, `Claude Code`, and `OpenCod
 | `AUTH_GITHUB_URL`, `AUTH_GITHUB_API_URL` | GitHub OAuth/API base URLs (default: github.com / api.github.com) |
 | `AUTH_GOOGLE_URL`, `AUTH_GOOGLE_TOKEN_URL` | Google issuer and token endpoint |
 | `AUTH_APPLE_URL` | Apple OAuth issuer URL |
+| `NATHAN_ISSUER`, `NATHAN_CLIENT_ID`, `NATHAN_CLIENT_SECRET` | Optional Nathan upstream OIDC sign-in (all three or none; callback `/api/auth/callback/nathan`; see `apps/web/README.md`) |
+| `KANBANGER_API_KEY`, `KANBANGER_PROJECT_ID` (+ optional `KANBANGER_GRAPHQL_ENDPOINT`) | Where `provide_feedback` files issues (the app's Kanbanger project); unset → feedback answers 503 `not-configured`. See `docs/FEEDBACK.md` |
 | `RESEND_BASE_URL` | Resend API base URL |
 | `BYPASS_MAGIC_LINK` | Log magic links to the console (development only; other stages refuse to boot with it) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP export of traces/logs/metrics; unset → off |
-| `VITE_POSTHOG_KEY`, `VITE_SENTRY_DSN`, `SENTRY_DSN` | Browser PostHog/Sentry and Worker Sentry; unset → off |
+| `VITE_DATAFLARE_HOST`, `VITE_DATAFLARE_PROJECT`, `VITE_DATAFLARE`, `VITE_DATAFLARE_PERSISTENCE` | Browser Dataflare: analytics and feature flags (no replay; cookieless unless `VITE_DATAFLARE_PERSISTENCE=localStorage`, which flags need); unset or `VITE_DATAFLARE=off` → off |
+| `DATAFLARE_HOST`, `DATAFLARE_PROJECT` (+ optional `DATAFLARE` service binding) | Worker-side Dataflare events via `DataflareCapture`; unset → off. The binding is not in `wrangler.jsonc` by default (snippet in `.env.example`) |
+| `VITE_SENTRY_DSN`, `SENTRY_DSN` | Browser and Worker Sentry; unset → off |
 
 There is no `DATABASE_URL` for the web lane. Stage secrets are set in ForgeGraph and pushed to the Worker with `pnpm secrets:push --stage <stage>` (see `docs/DEPLOYMENT.md`).
 
@@ -77,7 +81,7 @@ observability) and by the health tests (`packages/api/src/health/health.test.ts`
   `check:standards`) — the Expo entry (`apps/expo/index.ts`) imports the
   `validate-boot` side-effect before `expo-router/entry`, and `config/env.ts`
   **throws** in preview/production for a missing/placeholder API URL or missing
-  Sentry/PostHog config. Don't downgrade this to a silent fallback.
+  Sentry config. Don't downgrade this to a silent fallback.
 - **Exact-host checks, not substring** (`exact-host-check`). Validate an API host
   with `new URL(x).hostname === host`, never `url.includes(host)` (bypassable).
 - **No committed credentials** (`no-committed-credentials`). Test/e2e configs and
@@ -120,11 +124,18 @@ observability) and by the health tests (`packages/api/src/health/health.test.ts`
   `__new_` or `PRAGMA foreign_keys=OFF` fails; see `docs/drizzle-migrations.md`.
 - **Observability is part of boot validation** (convention; checked by
   `check:observability`, not `check:standards`) — the Expo boot check above treats
-  a missing Sentry DSN / PostHog key as a hard error in preview/production, so a
+  a missing Sentry DSN as a hard error in preview/production, so a
   store build with no telemetry fails fast rather than shipping blind. This is
   enforced twice: at build time by `pnpm --filter @gmacko/expo check:observability`
-  (gates `build:preview`/`build:prod` and the `mobile-production` workflow, failing
-  before a cloud build starts), and at runtime by `src/config/env-validation.ts`.
+  (gates `build:preview`/`build:beta`/`build:prod` and the `mobile-production`
+  workflow, failing before a Preflight store build is queued; it reads the lane's
+  env from `apps/expo/preflight/build-profiles.json`), and at runtime by
+  `src/config/env-validation.ts`.
+- **Mobile release goes through Preflight, not EAS** (convention) — store builds,
+  signing, OTA updates and native push use the Preflight CLI/API
+  (`docs/mobile/preflight-release.md`). Do not add `eas.json`, `eas build`,
+  `expo-server-sdk` or `getExpoPushTokenAsync`; existing apps migrate with
+  `docs/mobile/migrate-from-eas.md`.
 - **Health endpoints never leak internals in production** (convention; covered
   by the health tests, not `check:standards`) — `api/health`,
   `api/health/ready`, and `.well-known/forge-health` return a generic message when
@@ -199,6 +210,21 @@ turned off, with its reason in `oxlint.config.ts`. If another rule is
 systematically wrong for the app, turn that one rule off there with a written
 reason rather than scattering suppressions. Do not edit
 `tools/oxlint/anti-slop/` — it is a verbatim vendored copy; see its README.
+
+## Agent Feedback (`provide_feedback`)
+
+- When you use an app built from this template over MCP and something gets in
+  your way (a bug, a missing or confusing tool, a docs gap), call
+  `provide_feedback` once per distinct problem. Say what you tried, what
+  happened and what you expected. Never include secrets or personal data.
+- Issues land in the app's Kanbanger project (Backlog, `agent-feedback` +
+  `agent:bob`) for Bob to triage. Bob's configuration decides what happens
+  next, not this repo.
+- Setting feedback up for an app is the non-interactive "agent setup wizard"
+  path in [`docs/FEEDBACK.md`](docs/FEEDBACK.md#agent-setup-wizard-non-interactive):
+  find or create the Kanbanger project, scaffold with
+  `--kanbanger-project <uuid>`, store the key and project as ForgeGraph
+  secrets, then verify with one `Setup check` report.
 
 ## Agent-Specific Notes
 

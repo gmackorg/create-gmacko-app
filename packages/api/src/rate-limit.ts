@@ -50,7 +50,7 @@ export interface RateLimitPolicy {
 export type RateLimits = Readonly<Record<RateLimitScope, RateLimitPolicy>>;
 
 /**
- * The same five scopes with each policy rewritten. Written out key by key
+ * The same scopes with each policy rewritten. Written out key by key
  * rather than over `Object.entries`, so the return type checks that every
  * `RateLimitScope` is still present instead of an assertion claiming it.
  */
@@ -63,6 +63,7 @@ export const mapRateLimits = (
   signup: f(limits.signup),
   "api-keys": f(limits["api-keys"]),
   "operator-api": f(limits["operator-api"]),
+  feedback: f(limits.feedback),
 });
 
 const MINUTE = 60_000;
@@ -74,6 +75,9 @@ export const defaultRateLimits: RateLimits = {
   signup: { limit: 5, windowMs: MINUTE },
   "api-keys": { limit: 10, windowMs: MINUTE },
   "operator-api": { limit: 120, windowMs: MINUTE },
+  // Each call files an issue in the app's tracker; no wrangler binding, so
+  // it is counted in D1 like `signup`.
+  feedback: { limit: 10, windowMs: MINUTE },
 };
 
 /**
@@ -263,7 +267,8 @@ export class RateLimiter extends Context.Service<
    * Cloudflare Rate Limiting bindings by scope (wrangler.jsonc `ratelimits`),
    * with `layerD1` behind them for every scope that has no binding — which is
    * `signup`, on purpose: a binding counts per colo, and sign-up is the one
-   * scope where that is not good enough.
+   * scope where that is not good enough — and `feedback`, whose allowance is
+   * small enough that one more binding is not worth its namespace.
    */
   static layerCloudflare = (options: {
     readonly bindings: RateLimitBindings;

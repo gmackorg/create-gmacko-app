@@ -22,9 +22,7 @@ concurrency:
   group: workerd-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
-env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+# Turbo remote-cache env (TURBO_TOKEN, team ci) comes from fleet/setup.
 
 jobs:
   e2e-web:
@@ -38,17 +36,14 @@ jobs:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Install Playwright browsers
         run: pnpm -F @gmacko/web exec playwright install --with-deps chromium
@@ -88,6 +83,11 @@ jobs:
     # without run-mobile-e2e is claimed and then skipped.
     runs-on: macos-latest
     timeout-minutes: 45
+    # This job keeps its own setup (macOS runner, no fleet mounts), so it keeps
+    # the Turbo env the workflow used to set.
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-mobile-e2e')
     steps:
       - name: Checkout
@@ -188,7 +188,7 @@ jobs:
           # APP_ID comes from the installed app's Info.plist (set in the install
           # step); a single flow file doesn't read .maestro/config.yaml, so pass
           # it via -e or ${APP_ID} resolves to "undefined".
-          maestro test -e APP_ID="${APP_ID}" .maestro/flows/01-app-launch.yaml
+          maestro --device "$SIMULATOR_ID" test -e APP_ID="${APP_ID}" .maestro/flows/01-app-launch.yaml
         env:
           API_URL: "http://localhost:3001"
 

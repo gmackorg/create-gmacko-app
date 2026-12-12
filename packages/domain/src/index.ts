@@ -7,6 +7,7 @@ export * from "./admin";
 export * from "./api";
 export * from "./auth";
 export * from "./errors";
+export * from "./feedback";
 export * from "./health";
 export * from "./middleware";
 export * from "./oauth";

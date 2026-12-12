@@ -18,6 +18,7 @@ import {
   NotFound,
   PostId,
   type Scope,
+  SubmitFeedback,
   UpdatePreferences,
 } from "@gmacko/domain";
 import { Option, Schema } from "effect";
@@ -372,6 +373,24 @@ const operatorTools = [
       client
         .run((c) => c.settings.updatePreferences({ payload }))
         .then((preferences) => `Preferences updated: ${pretty(preferences)}`),
+  }),
+  tool({
+    name: "provide_feedback",
+    description:
+      "Tell this app's maintainers about a bug, a confusing or missing tool, " +
+      "friction, or a docs gap you hit while using it. Files an issue in the " +
+      "app's tracker for triage and returns its id and URL. Describe what you " +
+      "tried, what happened and what you expected; never include secrets or " +
+      "personal data",
+    scope: "feedback:write",
+    input: SubmitFeedback,
+    execute: (client, payload) =>
+      client
+        .run((c) => c.feedback.submit({ payload }))
+        .then(
+          (issue) =>
+            `Thanks: feedback filed as ${issue.identifier} (${issue.url})`,
+        ),
   }),
 ];
 

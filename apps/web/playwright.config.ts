@@ -43,14 +43,16 @@ export default defineConfig({
       cwd: REPO_DIR,
       url: "http://127.0.0.1:8787/healthz",
       reuseExistingServer: false,
-      timeout: 120 * 1000,
+      // Cold start is ~25s locally; a shared runner took >120s (run 658).
+      timeout: 300 * 1000,
     },
     {
       command: `pnpm exec vite dev --port ${E2E_PORT} --strictPort`,
       // Liveness only: the database is prepared by global-setup.
       url: `${BASE_URL}/api/health/live`,
       reuseExistingServer: false,
-      timeout: 120 * 1000,
+      // Cold start is ~25s locally; a shared runner took >120s (run 658).
+      timeout: 300 * 1000,
       env: serverEnv(),
     },
   ],

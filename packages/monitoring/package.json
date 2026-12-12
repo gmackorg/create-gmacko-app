@@ -35,7 +35,7 @@
     "@gmacko/config": "workspace:*",
     "@sentry/cloudflare": "catalog:",
     "@sentry/react": "catalog:",
-    "@sentry/react-native": "^8.4.0",
+    "@sentry/react-native": "8.28.1",
     "effect": "catalog:"
   },
   "devDependencies": {
@@ -45,7 +45,7 @@
     "@types/react": "catalog:react19",
     "oxlint": "catalog:",
     "typescript": "catalog:",
-    "vitest": "^4.1.0"
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "react": ">=18.0.0"

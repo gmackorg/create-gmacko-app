@@ -32,7 +32,11 @@ const emailNotWired = async (link: MagicLink): Promise<void> => {
 
 export const makeAuthOptions = (
   config: AppConfigShape,
-  overrides?: { readonly magicLink?: AuthOptions["magicLink"] },
+  overrides?: {
+    readonly magicLink?: AuthOptions["magicLink"];
+    /** `user_signed_up` on a new user row; runtime.ts hands in `DataflareCapture`. */
+    readonly captureEvent?: AuthOptions["captureEvent"];
+  },
 ): AuthOptions => ({
   baseUrl: config.auth.baseUrl,
   productionUrl: config.auth.productionUrl,
@@ -41,6 +45,7 @@ export const makeAuthOptions = (
   github: config.auth.github,
   google: config.auth.google,
   apple: config.auth.apple,
+  nathan: config.auth.nathan,
   magicLink: overrides?.magicLink ?? {
     send: config.auth.bypassMagicLink ? logMagicLink : emailNotWired,
   },
@@ -48,9 +53,23 @@ export const makeAuthOptions = (
   // Device" QR and the app's pairing screen both present this id).
   deviceClientIds: [PAIRING_CLIENT_ID],
   extraPlugins: [tanstackStartCookies()],
+  captureEvent: overrides?.captureEvent,
 });
 
-export const AuthLive: Layer.Layer<Auth, never, Database | AppConfig> =
+/**
+ * The `Auth` layer; `captureEvent` (optional) receives `user_signed_up` once
+ * a user row is created. It is a plain function so this layer needs no
+ * analytics service of its own: runtime.ts passes one that schedules the
+ * send on `Background`.
+ */
+export const authLayer = (
+  captureEvent?: AuthOptions["captureEvent"],
+): Layer.Layer<Auth, never, Database | AppConfig> =>
   Layer.unwrap(
-    Effect.map(AppConfig, (config) => Auth.layer(makeAuthOptions(config))),
+    Effect.map(AppConfig, (config) =>
+      Auth.layer(makeAuthOptions(config, { captureEvent })),
+    ),
   );
+
+export const AuthLive: Layer.Layer<Auth, never, Database | AppConfig> =
+  authLayer();

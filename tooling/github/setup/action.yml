@@ -1,16 +1,18 @@
 name: "Setup and install"
-description: "Common setup steps for Actions"
+description: "Common setup steps for Actions (delegates to the fleet CI kit's fleet/setup)"
 
+# Kept for apps that still reference this action. New workflows should call
+# fleet/setup directly; see gmackie/ci-actions fleet/README.md. fleet/setup
+# reads Node from .nvmrc and pnpm from packageManager, installs with
+# `pnpm install --frozen-lockfile` against the runner's /pnpm-store mount,
+# and never uses an archive cache. Turbo comes from the workspace's
+# devDependencies (node_modules/.bin), not a global install.
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@v4
-    - uses: actions/setup-node@v6
-      with:
-        node-version-file: ".nvmrc"
+    - uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
 
+    # The old action installed turbo globally; the workspace's own turbo on
+    # PATH keeps bare `turbo run ...` steps working.
     - shell: bash
-      run: pnpm add -g turbo
-
-    - shell: bash
-      run: pnpm install
+      run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"

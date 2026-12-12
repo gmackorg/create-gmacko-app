@@ -3,8 +3,9 @@
  * the handler, an access token pinned to a workspace that is *not* the
  * user's default. Proves the challenge, the scope-filtered tool list, that a
  * tool call reaches the API with the pinned workspace, that a tool outside
- * the grant is refused, and that the token is no credential for the API on
- * its own.
+ * the grant is refused, that the token is no credential for the API on
+ * its own, and that `provide_feedback` files feedback attributed to the
+ * pinned workspace.
  */
 
 import { makeTestApi, type TestApi } from "@gmacko/api/testing";
@@ -17,7 +18,15 @@ import { OAuthResource, OAuthTokens } from "@gmacko/auth/oauth-tokens";
 import { Database } from "@gmacko/db";
 import { oauthAccessToken, oauthClient } from "@gmacko/db/schema";
 import { Context, Effect, type Schema } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { mcpRequestHandler } from "../mcp";
 
@@ -26,7 +35,13 @@ let handler: (request: Request) => Promise<Response>;
 let resource: string;
 
 beforeAll(() => {
-  api = makeTestApi();
+  api = makeTestApi({
+    feedback: {
+      endpoint: "https://kanbanger.test/graphql",
+      apiKey: "lin_api_test",
+      projectId: "project-1",
+    },
+  });
   resource = mcpResource(api.baseUrl);
   handler = mcpRequestHandler({
     resource,
@@ -46,6 +61,9 @@ beforeAll(() => {
   });
 });
 afterAll(() => api.dispose());
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** A user whose default workspace is "Default"; the token is pinned to "Pinned". */
 const seedToken = async (scopes: ReadonlyArray<string>) => {
@@ -197,5 +215,73 @@ describe("/mcp", () => {
       headers: { authorization: `Bearer ${bearer}` },
     });
     expect(direct.status).toBe(401);
+  });
+
+  it("files feedback from an agent, attributed to the pinned workspace", async () => {
+    const { bearer: readOnly } = await seedToken(["workspace:read"]);
+    const listed = await rpc(readOnly, "tools/list");
+    const tools: { result: { tools: Array<{ name: string }> } } =
+      await listed.json();
+    expect(tools.result.tools.map((tool) => tool.name)).not.toContain(
+      "provide_feedback",
+    );
+
+    const inputs: Array<Readonly<Record<string, Schema.Json>>> = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const body: {
+        query: string;
+        variables: { input?: Readonly<Record<string, Schema.Json>> };
+      } = JSON.parse(String(init.body));
+      const data = body.query.includes("FeedbackTarget")
+        ? {
+            project: {
+              id: "project-1",
+              teams: { nodes: [{ id: "team-1", states: { nodes: [] } }] },
+            },
+            issueLabels: {
+              nodes: [
+                { id: "l-mcp", name: "mcp-feedback", team: null },
+                { id: "l-feedback", name: "agent-feedback", team: null },
+                { id: "l-bob", name: "agent:bob", team: null },
+              ],
+            },
+          }
+        : (() => {
+            inputs.push(body.variables.input ?? {});
+            return {
+              issueCreate: {
+                success: true,
+                issue: {
+                  identifier: "APP-7",
+                  url: "https://kanbanger.test/APP-7",
+                },
+              },
+            };
+          })();
+      return new Response(JSON.stringify({ data }));
+    });
+
+    const { bearer, pinned } = await seedToken(["feedback:write"]);
+    const response = await rpc(bearer, "tools/call", {
+      name: "provide_feedback",
+      arguments: {
+        kind: "docs",
+        title: "auth_help does not mention OAuth scopes",
+        body: "I could not tell which scope list_posts needs.",
+        reporter: "mcp-test",
+      },
+    });
+    const body: ToolResult = await response.json();
+    expect(body.result.isError).toBeUndefined();
+    expect(body.result.content[0]?.text).toContain("APP-7");
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatchObject({
+      labelIds: ["l-mcp", "l-feedback", "l-bob"],
+    });
+    expect(inputs[0]).not.toHaveProperty("stateId");
+    expect(String(inputs[0]?.description)).toContain(
+      `| Workspace | \`${pinned.id}\` |`,
+    );
+    expect(String(inputs[0]?.description)).toContain("(oauth)");
   });
 });

@@ -10,7 +10,7 @@ A fork of [create-t3-turbo](https://github.com/t3-oss/create-t3-turbo) rebuilt a
 - ForgeGraph as the deployment control plane (Workers + D1 per stage, secrets pushed from ForgeGraph)
 - `jj`-first repository setup with colocated Git compatibility
 - a baseline standards stack of `oxlint`, `biome`, `lefthook`, `commitlint`, `knip`, and `pnpm check:standards`
-- conditional integration system (Sentry, PostHog, Stripe, Email, Realtime, Storage)
+- conditional integration system (Sentry, Dataflare, Stripe, Email, Realtime, Storage)
 - modular SaaS scaffold layers for collaboration, billing, metering, support, launch controls, referrals, operator APIs, and shared platform primitives
 - shared agent workflow support for Codex, Claude Code, and OpenCode via `AGENTS.md`, `CLAUDE.md`, `opencode.json`, and `.mcp.json`
 - optional Claude-first SaaS bootstrap guidance after local setup, including `/office-hours`, optional user-level `/autoplan`, `/design-consultation`, and local follow-up skills
@@ -74,7 +74,7 @@ packages
   ├─ mcp-server    Operator MCP server (operator lane)
   ├─ logging       Effect logger over JSON console output
   ├─ telemetry     OTLP export of traces, logs, and metrics
-  ├─ analytics     PostHog wrapper (optional)
+  ├─ analytics     Dataflare analytics + feature flags (optional)
   ├─ monitoring    Sentry wrapper (optional)
   ├─ payments      Stripe wrapper (optional)
   ├─ billing       Plans, limits, and metering primitives
@@ -107,7 +107,8 @@ This template uses a conditional integration system. Edit `packages/config/src/i
 ```typescript
 export const integrations = {
   sentry: true, // Monitoring (default ON)
-  posthog: true, // Analytics (default ON)
+  dataflare: true, // Analytics (default ON; observe.gmac.io)
+  dataflare: true, // Analytics + feature flags (off until its env is set)
   stripe: false, // Payments (default OFF)
   email: { enabled: false, provider: "none" },
   realtime: { enabled: false, provider: "none" },
@@ -151,9 +152,11 @@ pnpm e2e:cli:full
 > **Note**
 > The web app runs on Cloudflare Workers with a D1 database in every stage, including locally (a Miniflare D1 under `apps/web/.wrangler/state`). There is no `DATABASE_URL` and no local database server to run.
 
+<!-- gmacko:begin app.base.readme-profile -->
 <!-- SCAFFOLD_PROFILE_START -->
 > Generated repos replace this block with a scaffold-specific profile summary.
 <!-- SCAFFOLD_PROFILE_END -->
+<!-- gmacko:end app.base.readme-profile -->
 
 To get it running, follow the steps below:
 
@@ -305,9 +308,13 @@ Generated apps are set up for current agent-native and platform-native workflows
 - `.mcp.json` ships empty; the operator lane adds the app's own MCP server (`packages/mcp-server`) to it.
 - Expo development should move toward development builds and Expo Orbit rather than long-term reliance on Expo Go.
 - The web lane is Cloudflare-native end to end: TanStack Start and the Effect `HttpApi` run on workerd in development (`vite dev` through `@cloudflare/vite-plugin`), in tests (`@cloudflare/vitest-pool-workers`), and in every deployed stage.
-- Generated repos include `.forgegraph.yaml` aligned to the live `forge` repo contract (`cloudflare-workers` targets, D1 resources, the migrate command) and stronger Expo development-build defaults out of the box.
+- Generated repos include stronger Expo development-build defaults out of the box. ForgeGraph's repo contract and deploy scripts are opt-in (`create-gmacko-app --forgegraph`).
+<!-- gmacko:begin forgegraph.readme-scaffold -->
+- With ForgeGraph, generated repos include `.forgegraph.yaml` aligned to the live `forge` repo contract (`cloudflare-workers` targets, D1 resources, the migrate command).
 - The scaffold can override the ForgeGraph server and domain placeholders directly from the CLI (`--forgegraph-server`, `--forgegraph-preview-domain`, `--forgegraph-production-domain`).
-- `pnpm run doctor` warns when `.forgegraph.yaml` still contains scaffold placeholders and checks grouped core, ForgeGraph, and Cloudflare env values in `.env`.
+- `pnpm run doctor` warns when `.forgegraph.yaml` still contains scaffold placeholders and checks the ForgeGraph env values in `.env`.
+<!-- gmacko:end forgegraph.readme-scaffold -->
+- `pnpm run doctor` checks grouped core and Cloudflare env values in `.env`.
 
 See [docs/ai/DEVELOPER_EXPERIENCE.md](./docs/ai/DEVELOPER_EXPERIENCE.md) for the current support matrix and recommendations.
 
@@ -349,9 +356,15 @@ The web app deploys as one Cloudflare Worker per stage with one D1 database per 
 
 1. Create the D1 databases once and record their ids in `apps/web/wrangler.jsonc`:
    `pnpm -F @gmacko/web exec wrangler d1 create <app>-web-staging` (and `<app>-web`, `<app>-web-preview`).
-2. Install `@forgegraph/cli` or use `forge` from [`../ForgeGraph`](../ForgeGraph) to log in, sync `.forgegraph.yaml` (`pnpm forge:diff`, `pnpm forge:apply`), and manage secrets (`forge secret set KEY --stage <stage>`).
+2. Install `@forgegraph/cli` or use `forge` from [`../ForgeGraph`](../ForgeGraph) to log in and manage secrets (`forge secret set KEY --stage <stage>`).
+   <!-- gmacko:begin forgegraph.readme-sync -->
+   Sync `.forgegraph.yaml` with the server: `pnpm forge:diff`, `pnpm forge:apply`.
+   <!-- gmacko:end forgegraph.readme-sync -->
 3. Push the stage secrets into the Worker: `pnpm secrets:push --stage staging`.
-4. Deploy: `pnpm forge:deploy:staging` / `pnpm forge:deploy:production` (or directly `pnpm deploy:staging` / `pnpm deploy:production`). Both run `scripts/deploy-stage.mjs`: apply the pending D1 migrations, and only if that succeeds, build and `wrangler deploy`.
+4. Deploy: `pnpm deploy:staging` / `pnpm deploy:production`. Both run `scripts/deploy-stage.mjs`: apply the pending D1 migrations, and only if that succeeds, build and `wrangler deploy`.
+   <!-- gmacko:begin forgegraph.readme-deploy -->
+   Through ForgeGraph's deploy workflow: `pnpm forge:deploy:staging` / `pnpm forge:deploy:production`.
+   <!-- gmacko:end forgegraph.readme-deploy -->
 5. Point your production domain at the Worker so the Expo app can use a stable backend URL.
 6. Every pull request gets a preview Worker on a shared preview D1 (`.forgejo/workflows/preview.yml`).
 
@@ -367,63 +380,36 @@ Deploying your Expo application works differently from the web app. Instead of "
 
 1. Make sure `apps/expo/src/config/env.ts` resolves your backend's production URL (`API_URL` in `app.config.ts` extra, or `EXPO_PUBLIC_PRODUCTION_API_URL` / `EXPO_PUBLIC_STAGING_API_URL` per build profile); a preview or production build refuses to boot with a placeholder.
 
-2. Let's start by setting up [EAS Build](https://docs.expo.dev/build/introduction), which is short for Expo Application Services. The build service helps you create builds of your app, without requiring a full native development setup. The commands below are a summary of [Creating your first build](https://docs.expo.dev/build/setup).
+2. Store builds, signing, store upload, OTA updates and push notifications run through [Preflight](https://preflight.forgegraf.com), not Expo Application Services. The full guide is [docs/mobile/preflight-release.md](./docs/mobile/preflight-release.md); the short version:
 
    ```bash
-   # Install the EAS CLI
-   pnpm add -g eas-cli
+   # Install the Preflight CLI and log in
+   go install github.com/gmackorg/preflight/cmd/preflight@latest
+   preflight login
 
-   # Log in with your Expo account
-   eas login
-
-   # Configure your Expo app
    cd apps/expo
-   eas build:configure
+   export PREFLIGHT_APP_ID=pfapp_...            # from Preflight (or the scaffolder's provisioning step)
+   pnpm preflight:profiles                       # upload preflight/build-profiles.json
+   preflight credentials doctor --app $PREFLIGHT_APP_ID --fix   # signing material in the Preflight vault
    ```
 
-3. After the initial setup, you can create your first build. You can build for Android and iOS platforms and use different [`eas.json` build profiles](https://docs.expo.dev/build-reference/eas-json) to create production builds or development, or test builds. Let's make a production build for iOS.
+3. Fill in each lane's `environment` in `apps/expo/preflight/build-profiles.json` (API URL, Sentry DSN, Dataflare project, the public push register key and the OTA URL), then build:
 
    ```bash
-   eas build --platform ios --profile production
+   pnpm build:preview   # internal lane (APP_VARIANT=preview)
+   pnpm build:beta      # TestFlight / Play beta (APP_VARIANT=production)
+   pnpm build:prod      # store lane
    ```
 
-   > If you don't specify the `--profile` flag, EAS uses the `production` profile by default.
+   Each script runs the observability gate first, then `preflight build store --app $PREFLIGHT_APP_ID --platform ios|android --lane <lane> --wait`. CI does the same through `.forgejo/workflows/mobile-production.yml`. Development clients stay local: `pnpm --filter @gmacko/expo build:device:ios` (`expo run:ios`) or `preflight prove-app --lane simulator`.
 
-4. Now that you have your first production build, you can submit this to the stores. [EAS Submit](https://docs.expo.dev/submit/introduction) can help you send the build to the stores.
+4. Before you can get your app in the hands of your users, you'll have to provide additional information to the app stores. This includes screenshots, app information, privacy policies, etc. `pnpm --filter @gmacko/expo check:app-store` lists the placeholders still to replace.
 
-   ```bash
-   eas submit --platform ios --latest
-   ```
+5. Small JS-only fixes ship as OTA updates from Preflight: `updates.url` in `app.config.ts` comes from `PREFLIGHT_OTA_URL` and each build variant listens on its own channel (development / preview / production). Install `expo-updates` (`pnpm expo install expo-updates` in `apps/expo`) and ship a new store build before the first update; anything that changes native code needs a new store build. OTA updates must always follow the app store's rules.
 
-   > You can also combine build and submit in a single command, using `eas build ... --auto-submit`.
+6. Push notifications register the device's native APNs/FCM token with Preflight (`@gmacko/notifications`), and the backend sends with `@gmacko/notifications/server` and the `PREFLIGHT_PUSH_SEND_KEY` secret.
 
-5. Before you can get your app in the hands of your users, you'll have to provide additional information to the app stores. This includes screenshots, app information, privacy policies, etc. _While still in preview_, [EAS Metadata](https://docs.expo.dev/eas/metadata) can help you with most of this information.
-
-6. Once everything is approved, your users can finally enjoy your app. Let's say you spotted a small typo; you'll have to create a new build, submit it to the stores, and wait for approval before you can resolve this issue. In these cases, you can use EAS Update to quickly send a small bugfix to your users without going through this long process. Let's start by setting up EAS Update.
-
-   The steps below summarize the [Getting started with EAS Update](https://docs.expo.dev/eas-update/getting-started/#configure-your-project) guide.
-
-   ```bash
-   # Add the `expo-updates` library to your Expo app
-   cd apps/expo
-   pnpm expo install expo-updates
-
-   # Configure EAS Update
-   eas update:configure
-   ```
-
-7. Before we can send out updates to your app, you have to create a new build and submit it to the app stores. For every change that includes native APIs, you have to rebuild the app and submit the update to the app stores. See steps 2 and 3.
-
-8. Now that everything is ready for updates, let's create a new update for `production` builds. With the `--auto` flag, EAS Update uses your current git branch name and commit message for this update. See [How EAS Update works](https://docs.expo.dev/eas-update/how-eas-update-works/#publishing-an-update) for more information.
-
-   ```bash
-   cd apps/expo
-   eas update --auto
-   ```
-
-   > Your OTA (Over The Air) updates must always follow the app store's rules. You can't change your app's primary functionality without getting app store approval. But this is a fast way to update your app for minor changes and bug fixes.
-
-9. Done! Now that you have created your production build, submitted it to the stores, and installed EAS Update, you are ready for anything!
+Apps generated before this change still have `eas.json`; migrate them with [docs/mobile/migrate-from-eas.md](./docs/mobile/migrate-from-eas.md).
 
 ## References
 

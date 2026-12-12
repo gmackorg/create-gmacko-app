@@ -15,6 +15,7 @@ import {
   isScope,
   LEGACY_PERMISSION_SCOPES,
   OAUTH_SCOPES,
+  READ_SCOPES,
   SCOPES,
   toScopes,
 } from "../scopes";
@@ -48,12 +49,11 @@ describe("scope catalog", () => {
     expect(OAUTH_SCOPES).not.toContain("workspace:join");
   });
 
-  it("defaults to the read scopes, all of them OAuth-grantable", () => {
-    expect(DEFAULT_SCOPES.length).toBeGreaterThan(0);
-    for (const scope of DEFAULT_SCOPES) {
-      expect(scope.endsWith(":read")).toBe(true);
-      expect(OAUTH_SCOPES).toContain(scope);
-    }
+  it("defaults to the read scopes and feedback:write, all of them OAuth-grantable", () => {
+    expect(DEFAULT_SCOPES).toEqual([...READ_SCOPES, "feedback:write"]);
+    expect(READ_SCOPES.length).toBeGreaterThan(0);
+    for (const scope of READ_SCOPES) expect(scope.endsWith(":read")).toBe(true);
+    for (const scope of DEFAULT_SCOPES) expect(OAUTH_SCOPES).toContain(scope);
   });
 
   it("drops stored values that are not catalog scopes", () => {
@@ -66,7 +66,7 @@ describe("scope catalog", () => {
 
 describe("legacy API-key permissions", () => {
   it("expand read to the read scopes and admin to everything", () => {
-    expect(LEGACY_PERMISSION_SCOPES.read).toEqual(DEFAULT_SCOPES);
+    expect(LEGACY_PERMISSION_SCOPES.read).toEqual(READ_SCOPES);
     expect(LEGACY_PERMISSION_SCOPES.admin).toEqual(ALL_SCOPES);
   });
 
@@ -95,9 +95,13 @@ describe("legacy API-key permissions", () => {
         "settings.revokeApiKey": "admin",
       }),
     );
+    // Endpoints added after the catalog: no key predates them, so there is
+    // no old permission to keep.
+    const postCatalog = new Set(["feedback.submit"]);
     for (const row of inspectApi(AppApi)) {
       if (row.scope === null) continue;
       const name = `${row.group}.${row.id}`;
+      if (postCatalog.has(name)) continue;
       const old = row.group === "admin" ? "admin" : oldPermission.get(name);
       expect(old, `${name} has no recorded old permission`).toBeDefined();
       if (old === undefined) continue;

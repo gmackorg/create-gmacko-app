@@ -148,17 +148,21 @@ if [[ "$BUILD_DEV_CLIENT" == true ]]; then
     echo ""
     
     read -p "Build for which platform? (ios/android/both) " PLATFORM
-    
+
+    # Development clients are built locally (expo run) — Preflight store lanes
+    # are for internal/beta/store binaries only. To build and Maestro-validate
+    # on the Preflight runner instead: `preflight prove-app --lane simulator`.
     cd apps/expo
     case $PLATFORM in
         ios)
-            eas build --profile development --platform ios
+            APP_VARIANT=development pnpm exec expo run:ios --no-bundler
             ;;
         android)
-            eas build --profile development --platform android
+            APP_VARIANT=development pnpm exec expo run:android --no-bundler
             ;;
         both)
-            eas build --profile development --platform all
+            APP_VARIANT=development pnpm exec expo run:ios --no-bundler
+            APP_VARIANT=development pnpm exec expo run:android --no-bundler
             ;;
         *)
             warn "Skipping dev client build"

@@ -3,6 +3,7 @@ import { HttpApi, OpenApi } from "effect/http-api";
 import pkg from "../package.json" with { type: "json" };
 import { AdminApi } from "./admin/api";
 import { AuthApi } from "./auth/api";
+import { FeedbackApi } from "./feedback/api";
 import { HealthApi } from "./health/api";
 import { EndpointBoundary } from "./middleware";
 import { OAuthApi } from "./oauth/api";
@@ -26,6 +27,7 @@ export class AppApi extends HttpApi.make("gmacko")
   .add(SettingsApi)
   .add(AdminApi)
   .add(OAuthApi)
+  .add(FeedbackApi)
   .prefix("/api")
   .middleware(EndpointBoundary)
   .add(HealthApi)

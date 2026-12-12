@@ -32,12 +32,34 @@ describe("fromBindings: required secrets per stage", () => {
         /STAGE is "(staging|production)".*missing: AUTH_SECRET, one OAuth provider pair/s,
       );
       expect(() => fromBindings({ STAGE: stage, ...secret })).toThrow(
-        /one OAuth provider pair \(AUTH_GITHUB_ID\+AUTH_GITHUB_SECRET, AUTH_GOOGLE_ID\+AUTH_GOOGLE_SECRET or AUTH_APPLE_ID\+AUTH_APPLE_SECRET\)/,
+        /one OAuth provider pair \(AUTH_GITHUB_ID\+AUTH_GITHUB_SECRET, AUTH_GOOGLE_ID\+AUTH_GOOGLE_SECRET, AUTH_APPLE_ID\+AUTH_APPLE_SECRET or NATHAN_ISSUER\+NATHAN_CLIENT_ID\+NATHAN_CLIENT_SECRET\)/,
       );
+      // Whitespace-only Nathan settings are no provider: resolveNathanConfig
+      // trims them to nothing, so they must not satisfy the strict check.
+      expect(() =>
+        fromBindings({
+          STAGE: stage,
+          ...secret,
+          NATHAN_ISSUER: " ",
+          NATHAN_CLIENT_ID: " ",
+          NATHAN_CLIENT_SECRET: " ",
+        }),
+      ).toThrow(/one OAuth provider pair/);
       // Half a pair is not a provider.
       expect(() =>
         fromBindings({ STAGE: stage, ...secret, AUTH_GOOGLE_ID: "g" }),
       ).toThrow(/one OAuth provider pair/);
+      // Nathan without its secret is not a provider either (and is refused
+      // as a partial configuration).
+      expect(() =>
+        fromBindings({
+          STAGE: stage,
+          ...secret,
+          ...github,
+          NATHAN_ISSUER: "https://id.gmac.io/api/auth",
+          NATHAN_CLIENT_ID: "n",
+        }),
+      ).toThrow(/Nathan sign-in is partially configured.*NATHAN_CLIENT_SECRET/);
       // The fix is named.
       expect(() => fromBindings({ STAGE: stage })).toThrow(
         `pnpm secrets:push --stage ${stage}`,
@@ -64,6 +86,18 @@ describe("fromBindings: required secrets per stage", () => {
           AUTH_APPLE_SECRET: "as",
         }),
       ).not.toThrow();
+      const nathanOnly = fromBindings({
+        STAGE: stage,
+        ...secret,
+        NATHAN_ISSUER: "https://id.gmac.io/api/auth/",
+        NATHAN_CLIENT_ID: "n",
+        NATHAN_CLIENT_SECRET: "ns",
+      });
+      expect(nathanOnly.auth.nathan).toEqual({
+        issuer: "https://id.gmac.io/api/auth",
+        clientId: "n",
+        clientSecret: "ns",
+      });
     });
 
     it(`${stage} requires the Stripe secrets only when the Stripe feature is on`, () => {

@@ -1,12 +1,13 @@
-import { PostHogNativeProvider } from "@gmacko/analytics/native";
 import { integrations } from "@gmacko/config";
 import en from "@gmacko/i18n/messages/en.json";
 import es from "@gmacko/i18n/messages/es.json";
 import { I18nNativeProvider } from "@gmacko/i18n/native";
+// gmacko:begin monitoring.native.import
 import {
   initPreflightNative,
   initSentryNative,
 } from "@gmacko/monitoring/native";
+// gmacko:end monitoring.native.import
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
@@ -25,6 +26,7 @@ const resources = {
 export function Providers({ children }: ProvidersProps) {
   const [initialLocale] = useState(getStoredLocale);
 
+  // gmacko:begin monitoring.native.init
   useEffect(() => {
     if (integrations.sentry && env.observability.sentryDsn) {
       initSentryNative({
@@ -48,23 +50,11 @@ export function Providers({ children }: ProvidersProps) {
       });
     }
   }, []);
+  // gmacko:end monitoring.native.init
 
-  const content = (
+  return (
     <I18nNativeProvider resources={resources} initialLocale={initialLocale}>
       {children}
     </I18nNativeProvider>
   );
-
-  if (integrations.posthog && env.observability.posthogKey) {
-    return (
-      <PostHogNativeProvider
-        apiKey={env.observability.posthogKey}
-        apiHost={env.observability.posthogHost}
-      >
-        {content}
-      </PostHogNativeProvider>
-    );
-  }
-
-  return content;
 }

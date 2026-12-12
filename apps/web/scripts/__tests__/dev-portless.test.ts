@@ -26,6 +26,9 @@ import { prepare } from "../dev-portless.mjs";
 import { linkEnv } from "../link-env.mjs";
 
 const script = resolve(import.meta.dirname, "../dev-portless.mjs");
+// One constant: the scaffolder renames the host after the app, so an inline
+// literal could outgrow its line and fail the generated app's format check.
+const PORTLESS_URL = "https://gmacko.localhost";
 const created: string[] = [];
 afterEach(() => {
   for (const dir of created.splice(0))
@@ -78,12 +81,12 @@ describe("prepare", () => {
     );
     const result = prepare({
       appDir,
-      portlessUrl: "https://gmacko.localhost",
+      portlessUrl: PORTLESS_URL,
       log: quiet,
     });
     expect(result.envLinked).toBe(true);
     expect(readFileSync(join(appDir, ".env.local"), "utf8")).toBe(
-      "# written by scripts/dev-portless.mjs for this `pnpm dev`; not committed\nPORTLESS_URL=https://gmacko.localhost\nKEEP=1\n",
+      `# written by scripts/dev-portless.mjs for this \`pnpm dev\`; not committed\nPORTLESS_URL=${PORTLESS_URL}\nKEEP=1\n`,
     );
   });
 
@@ -105,12 +108,12 @@ describe("dev-portless.mjs --check", () => {
 
   it("passes once apps/web/.env exists after the prep step", () => {
     const { appDir } = tree("A=1\n");
-    const result = run(appDir, { PORTLESS_URL: "https://gmacko.localhost" });
+    const result = run(appDir, { PORTLESS_URL });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("apps/web/.env");
     expect(lstatSync(join(appDir, ".env")).isSymbolicLink()).toBe(true);
     expect(readFileSync(join(appDir, ".env.local"), "utf8")).toContain(
-      "PORTLESS_URL=https://gmacko.localhost",
+      `PORTLESS_URL=${PORTLESS_URL}`,
     );
   });
 

@@ -88,6 +88,7 @@ echo "  Emulate:  pnpm dev:emulate (GitHub/Google/Apple OAuth, Stripe, Resend)"
 echo "  All:      pnpm dev (emulate + apps/web together)"
 echo ""
 echo "Recommended next commands:"
+# ForgeGraph is opt-in: no .forgegraph.yaml means no forge:* scripts either.
 if [ "$HAS_PLACEHOLDER_FORGEGRAPH" -eq 1 ]; then
   echo "ForgeGraph placeholders are still present in .forgegraph.yaml."
   echo "Update the server and domains, then run:"
@@ -95,7 +96,7 @@ if [ "$HAS_PLACEHOLDER_FORGEGRAPH" -eq 1 ]; then
   echo "  pnpm dlx @forgegraph/cli@latest --help  # optional global/published CLI"
   echo "  pnpm forge:diff"
   echo "  pnpm forge:apply"
-else
+elif [ -f .forgegraph.yaml ]; then
   echo "  pnpm forge:doctor"
   echo "  pnpm dlx @forgegraph/cli@latest --help  # optional global/published CLI"
 fi

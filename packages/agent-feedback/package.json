@@ -1,0 +1,48 @@
+{
+  "name": "@gmacko/agent-feedback",
+  "version": "0.1.0",
+  "description": "The provide_feedback MCP tool for any MCP server: agents report problems, each call files an issue in the app's Kanbanger project.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://git.forgegraf.com/gmackie/create-gmacko-app.git",
+    "directory": "packages/agent-feedback"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --clean && tsc --noEmit false --declaration --emitDeclarationOnly --incremental false --outDir dist",
+    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "format": "biome check .",
+    "lint": "oxlint .",
+    "prepack": "pnpm build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "tsup": "9.0.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

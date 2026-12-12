@@ -9,6 +9,8 @@
 import { integrations } from "@gmacko/config";
 import * as Sentry from "@sentry/react";
 
+import { noDefaultPii } from "./data-collection";
+
 export interface SentryWebConfig {
   dsn: string;
   /** Deployment stage; defaults to `development`. */
@@ -44,7 +46,7 @@ export function initSentryWeb(config: SentryWebConfig): void {
     environment,
     release: config.release,
     debug: config.debug ?? false,
-    sendDefaultPii: false,
+    dataCollection: noDefaultPii,
     tracesSampleRate: config.tracesSampleRate ?? (isProduction ? 0.1 : 1.0),
     replaysOnErrorSampleRate: config.replaysOnErrorSampleRate ?? 1.0,
     replaysSessionSampleRate:

@@ -17,7 +17,22 @@ import { magicLink } from "better-auth/plugins/magic-link";
 import { oAuthProxy } from "better-auth/plugins/oauth-proxy";
 import { Schema } from "effect";
 
+import {
+  NATHAN_PROVIDER_ID,
+  type NathanOptions,
+  nathanLinkGuard,
+  nathanProviderConfig,
+  nathanRejectPostedIdTokens,
+} from "./nathan";
 import { oauthProviderPlugin } from "./oauth-provider";
+
+export {
+  NATHAN_PROVIDER_ID,
+  type NathanOptions,
+  type NathanSettings,
+  nathanAccountId,
+  resolveNathanConfig,
+} from "./nathan";
 
 export function isPlatformAdminRole(
   role: UserRole | null | undefined,
@@ -73,6 +88,12 @@ export interface AuthOptions {
         readonly url?: string | undefined;
       })
     | undefined;
+  /**
+   * Nathan as an upstream OIDC provider (`signIn.social({ provider:
+   * "nathan" })`); absent unless NATHAN_ISSUER, NATHAN_CLIENT_ID and
+   * NATHAN_CLIENT_SECRET are all set (`resolveNathanConfig`).
+   */
+  readonly nathan?: NathanOptions | undefined;
   readonly magicLink: {
     /** Delivers the link; `logMagicLink` is the bypass used in development. */
     readonly send: (link: MagicLink) => Promise<void>;
@@ -94,7 +115,40 @@ export interface AuthOptions {
   readonly extraPlugins?: ReadonlyArray<AuthPluginLike> | undefined;
   /** Sink for better-auth API errors; defaults to `console.error`. */
   readonly onError?: ((error: AuthApiError) => void) | undefined;
+  /**
+   * Sends a product-analytics event once a user row is created (any sign-in
+   * method): `user_signed_up` with the deterministic id `signup:<userId>`.
+   * Injected by the app (apps/web hands in its `DataflareCapture`, scheduled
+   * on `Background`); this package imports no platform or analytics SDK.
+   * It must not throw, and anything it does throw is swallowed: analytics
+   * never fails a sign-up.
+   */
+  readonly captureEvent?:
+    | ((event: SignupEvent) => void | Promise<void>)
+    | undefined;
 }
+
+/**
+ * The analytics event a new user row produces. Structurally the
+ * `user_signed_up` member of `@gmacko/analytics`'s `ServerEvent`: no
+ * properties, and the person only as their opaque id.
+ */
+export interface SignupEvent {
+  readonly event: "user_signed_up";
+  readonly id: `signup:${string}`;
+  readonly distinctId: string;
+  readonly userId: string;
+  readonly props: Readonly<Record<string, never>>;
+}
+
+/** The `user_signed_up` event for this user id. */
+export const signupEvent = (userId: string): SignupEvent => ({
+  event: "user_signed_up",
+  id: `signup:${userId}`,
+  distinctId: userId,
+  userId,
+  props: {},
+});
 
 /**
  * A better-auth API failure as an `Error`. better-auth raises `APIError` (an
@@ -210,6 +264,7 @@ export function makeAuth(options: AuthOptions, db: PlainDatabase) {
         }
       : { expiresIn: "15m", interval: "5s" },
   );
+  const nathan = options.nathan;
   const onError =
     options.onError ??
     ((error: AuthApiError) => {
@@ -227,6 +282,22 @@ export function makeAuth(options: AuthOptions, db: PlainDatabase) {
     }),
     baseURL: options.baseUrl,
     secret: options.secret,
+    databaseHooks: {
+      user: {
+        create: {
+          // Runs after the row is written, so the event records a fact.
+          after: async (created: { readonly id: string }) => {
+            const capture = options.captureEvent;
+            if (!capture) return;
+            try {
+              await capture(signupEvent(created.id));
+            } catch {
+              // Analytics is best effort; a sign-up never fails on it.
+            }
+          },
+        },
+      },
+    },
     user: {
       additionalFields: {
         // Mirrors `user.role` in @gmacko/db's auth-schema so the session's
@@ -237,6 +308,23 @@ export function makeAuth(options: AuthOptions, db: PlainDatabase) {
           defaultValue: "user",
           input: false,
         },
+      },
+      // Only Nathan needs a gate on top of better-auth's linking rule; see
+      // nathan.ts for what that rule allows on its own. Unset without Nathan.
+      validateUserInfo: nathan ? nathanLinkGuard(nathan) : undefined,
+    },
+    // Nathan is redirect-only: posted ID tokens would bypass the link guard
+    // and the nonce (see nathan.ts). Unset without Nathan.
+    hooks: nathan ? { before: nathanRejectPostedIdTokens } : undefined,
+    account: {
+      accountLinking: {
+        // GitHub and Google stay untrusted (better-auth's default: they link
+        // only on a verified email). Nathan is trusted when configured to
+        // link existing users; the guard still demands a verified email.
+        trustedProviders:
+          nathan && nathan.linkExistingUsers !== false
+            ? [NATHAN_PROVIDER_ID]
+            : [],
       },
     },
     session: {
@@ -264,6 +352,8 @@ export function makeAuth(options: AuthOptions, db: PlainDatabase) {
       // since 1.7.0, signed in through `/sign-in/social`): unlike the built-in
       // providers, every endpoint is configurable, which is what lets emulate
       // stand in for them locally.
+      // Nathan (optional) joins them, its endpoints from OIDC discovery; its
+      // callback is `/api/auth/callback/nathan` like every social provider.
       genericOAuth({
         config: [
           {
@@ -290,6 +380,7 @@ export function makeAuth(options: AuthOptions, db: PlainDatabase) {
             scopes: ["openid", "email", "profile"],
             prompt: "select_account",
           },
+          ...(nathan ? [nathanProviderConfig(nathan)] : []),
         ],
       }),
       // Lets mobile and CLI clients authenticate with `Authorization: Bearer

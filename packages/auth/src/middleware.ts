@@ -402,6 +402,10 @@ const requireScopeLayers = {
     RequireScope("api_keys:manage"),
     "api_keys:manage",
   ),
+  "feedback:write": requireScopeLive(
+    RequireScope("feedback:write"),
+    "feedback:write",
+  ),
   "platform:admin": requireScopeLive(
     RequireScope("platform:admin"),
     "platform:admin",

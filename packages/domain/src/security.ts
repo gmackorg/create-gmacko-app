@@ -95,6 +95,7 @@ const requireScope = {
   "profile:read": makeRequireScope("profile:read"),
   "api_keys:read": makeRequireScope("api_keys:read"),
   "api_keys:manage": makeRequireScope("api_keys:manage"),
+  "feedback:write": makeRequireScope("feedback:write"),
   "platform:admin": makeRequireScope("platform:admin"),
 } as const;
 

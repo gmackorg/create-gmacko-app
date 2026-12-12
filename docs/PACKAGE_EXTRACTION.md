@@ -34,7 +34,7 @@ be replaced with a constructor argument.
 | `@gmacko/logging` | `@gmacko/saas-logger` | none | Already standalone (Effect logger, JSON console output). Publish. |
 | `@gmacko/telemetry` | `@gmacko/saas-telemetry` | `@gmacko/logging` | Depends on the published logger; OTLP layers over `effect/observability`. |
 | `@gmacko/monitoring` | `@gmacko/saas-monitoring` | `@gmacko/config` (for `integrations.sentry`) | Replace with `initSentry({ enabled: boolean, ...config })` factory. |
-| `@gmacko/analytics` | `@gmacko/saas-analytics` | `@gmacko/config` (for `integrations.posthog`) | Replace with `initAnalytics({ enabled: boolean, ...config })` factory. |
+| `@gmacko/analytics` | `@gmacko/saas-analytics` | `@gmacko/config` (for `integrations.dataflare`), `dataflare-web` | Replace the `isDataflareEnabled()` read with the `enabled` the app already passes to `initDataflareWeb` / `initDataflareNative`. |
 | `@gmacko/flags` | `@gmacko/feature-flags` | None (only React as peer dep) | Already standalone. Just publish. |
 | `@gmacko/billing` | `@gmacko/billing` | None | Pure plan/limit/meter logic. Publish as-is. |
 
@@ -95,7 +95,7 @@ create more complexity than value.
 | `@gmacko/auth` | Depends on the auth tables and the contract's security middleware; OAuth provider config is project-specific. |
 | `@gmacko/settings` | Depends on the project-specific `user_preferences` schema. |
 | `@gmacko/purchases` | RevenueCat wiring tied to the app's products. |
-| `@gmacko/notifications` | Expo-specific, tied to `app.config.ts` EAS project IDs. |
+| `@gmacko/notifications` | Expo-specific, tied to the app's Preflight push keys and `app.config.ts` extra. |
 | `@gmacko/config` | Project-specific integration flags. However, the *pattern* (a typed integrations object) should be documented as a best practice. |
 | `@gmacko/ui` | shadcn components are already individually installable via `npx shadcn add`. No need for a separate package. |
 | `@gmacko/i18n` | Message files are project-specific; the wiring is too thin to warrant a package. |

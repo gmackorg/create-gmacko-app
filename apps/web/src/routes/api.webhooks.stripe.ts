@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import { runtime, stripeWebhookEvents, webConfig } from "~/server/runtime";
+import {
+  captureServerEvent,
+  runtime,
+  stripeWebhookEvents,
+  webConfig,
+} from "~/server/runtime";
 import { handleStripeWebhook } from "~/server/stripe-webhook";
 
 /**
@@ -17,11 +22,16 @@ export const Route = createFileRoute("/api/webhooks/stripe")({
           // Stripe delivers at least once; the ledger makes a redelivery a
           // no-op instead of a second `onEvent`.
           events: stripeWebhookEvents,
-          onEvent: (type, id) => {
+          onEvent: (event) => {
             void runtime.runPromise(
-              Effect.logInfo("stripe webhook received", { type, id }),
+              Effect.logInfo("stripe webhook received", {
+                type: event.type,
+                id: event.id,
+              }),
             );
           },
+          // `subscription_activated` to Dataflare, after the response.
+          capture: captureServerEvent,
         }),
     },
   },

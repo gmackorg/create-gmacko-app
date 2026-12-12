@@ -6,6 +6,11 @@
     "declarationMap": true,
     "emitDeclarationOnly": true,
     "noEmit": false,
-    "outDir": "${configDir}/dist"
+    "outDir": "${configDir}/dist",
+    // TypeScript 6+ no longer infers rootDir from the input files (it
+    // defaults to the tsconfig directory), so pin it: every compiled package
+    // builds `src/**` into `dist/**`, which is where package.json `exports`
+    // points its `types`.
+    "rootDir": "${configDir}/src"
   }
 }

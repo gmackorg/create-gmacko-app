@@ -24,14 +24,12 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
 
-env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+# Turbo remote-cache env (TURBO_TOKEN, team ci) comes from fleet/setup.
 
 jobs:
   deep:
     name: Deep search
-    runs-on: ubuntu-latest
+    runs-on: apps
     # Generous, because this job exists to spend time the PR gate cannot. If
     # it starts approaching the budget, split scenarios across a matrix rather
     # than lowering the depth: depth is the thing that finds combination bugs.
@@ -40,17 +38,14 @@ jobs:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       # `CLOUDFAULT_REQUIRED: 1`: a lane that cannot start is a red build, not
       # a silent no-op. `@gmacko/cloudfault` is a declared devDependency of

@@ -19,7 +19,7 @@
   // oxlint loads those rules into its own process and they `import
   // { defineRule } from "@oxlint/plugins"`.
   "ignoreDependencies": ["@oxlint/plugins", "cloudflare", "postgres"],
-  "ignoreBinaries": ["expo", "eas", "maestro", "generate"],
+  "ignoreBinaries": ["expo", "preflight", "maestro", "generate"],
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs", "turbo/generators/config.ts"]

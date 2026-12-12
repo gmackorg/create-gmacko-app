@@ -1,15 +1,23 @@
 import * as p from "@clack/prompts";
 import { exec, execSync } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import pc from "picocolors";
 import { promisify } from "util";
+
+import { type DataflareUi, provisionDataflare } from "./dataflare.js";
 
 const execAsync = promisify(exec);
 
 export interface ProvisionConfig {
   projectPath: string;
   appName: string;
+  /** Human-readable app name (Preflight's display name); defaults to appName. */
+  displayName?: string;
+  /** The workspace package scope (`--package-scope`), e.g. "@acme"; defaults to "@gmacko". */
+  packageScope?: string;
+  /** The production domain from .forgegraph.yaml, when one was given. */
+  productionDomain?: string;
   platforms: {
     web: boolean;
     mobile: boolean;
@@ -33,10 +41,11 @@ const CLI_TOOLS = {
     command: "tea",
     installHint: "brew install tea",
   },
-  eas: {
-    name: "EAS CLI",
-    command: "eas",
-    installHint: "npm i -g eas-cli",
+  preflight: {
+    name: "Preflight CLI",
+    command: "preflight",
+    installHint:
+      "go install github.com/gmackorg/preflight/cmd/preflight@latest",
   },
 } satisfies Record<string, CliTool>;
 
@@ -54,9 +63,6 @@ function isCliAuthenticated(command: string): boolean {
     switch (command) {
       case "gh":
         execSync("gh auth status", { stdio: "ignore" });
-        return true;
-      case "eas":
-        execSync("eas whoami", { stdio: "ignore" });
         return true;
       default:
         return false;
@@ -215,58 +221,264 @@ async function provisionForgeGraph(config: ProvisionConfig): Promise<boolean> {
   return true;
 }
 
-async function provisionEAS(config: ProvisionConfig): Promise<boolean> {
+export const DEFAULT_PREFLIGHT_URL = "https://preflight.forgegraf.com";
+const MOBILE_DIR = "apps/expo";
+const BUILD_PROFILES_FILE = `${MOBILE_DIR}/preflight/build-profiles.json`;
+
+/** The Preflight app record for the generated Expo app (POST /apps body). */
+export interface PreflightAppRegistration {
+  workspaceId: string;
+  displayName: string;
+  packageName: string;
+  packagePath: string;
+  expoSlug: string;
+  iosBundleId: string;
+  androidPackage: string;
+}
+
+/**
+ * Reads the generated app's identity from apps/expo (package.json and
+ * app.config.ts, after the scaffolder renamed them), so the Preflight record
+ * matches what the store builds will produce.
+ */
+export function preflightAppRegistration(
+  projectPath: string,
+  workspaceId: string,
+  displayName: string,
+): PreflightAppRegistration {
+  const packageJson = readFileSync(
+    path.join(projectPath, MOBILE_DIR, "package.json"),
+    "utf-8",
+  );
+  const appConfig = readFileSync(
+    path.join(projectPath, MOBILE_DIR, "app.config.ts"),
+    "utf-8",
+  );
+  const packageName = /"name":\s*"([^"]+)"/.exec(packageJson)?.[1] ?? "expo";
+  const expoSlug = /slug: "([^"]+)"/.exec(appConfig)?.[1] ?? "app";
+  const bundleId = /const base = "([^"]+)";/.exec(appConfig)?.[1] ?? "";
+  return {
+    workspaceId,
+    displayName,
+    packageName,
+    packagePath: MOBILE_DIR,
+    expoSlug,
+    iosBundleId: bundleId,
+    androidPackage: bundleId,
+  };
+}
+
+/** One build-profiles PUT body per lane, from apps/expo/preflight/build-profiles.json. */
+interface BuildProfileBody {
+  lane: string;
+  environment: Record<string, string>;
+}
+
+function readBuildProfiles(projectPath: string): BuildProfileBody[] {
+  const file = path.join(projectPath, BUILD_PROFILES_FILE);
+  if (!existsSync(file)) return [];
+  const parsed: BuildProfileBody[] = JSON.parse(readFileSync(file, "utf-8"));
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+/** Writes PREFLIGHT_APP_ID into every lane's build env. */
+export function setBuildProfilesAppId(
+  projectPath: string,
+  appId: string,
+): void {
+  const profiles = readBuildProfiles(projectPath);
+  if (profiles.length === 0) return;
+  for (const profile of profiles) {
+    profile.environment = { ...profile.environment, PREFLIGHT_APP_ID: appId };
+  }
+  writeFileSync(
+    path.join(projectPath, BUILD_PROFILES_FILE),
+    `${JSON.stringify(profiles, null, 2)}\n`,
+  );
+}
+
+export interface PreflightConnection {
+  baseUrl: string;
+  token: string;
+  workspaceId: string;
+  fetch?: typeof fetch;
+}
+
+/** Preflight's response envelope, as far as provisioning reads it. */
+interface PreflightEnvelope {
+  data?: { app?: { id?: string } };
+  error?: { message?: string };
+}
+
+/** Preflight answers `{ data: … }` on success and `{ error: { message } }` otherwise. */
+async function preflightRequest(
+  connection: PreflightConnection,
+  method: "POST" | "PUT",
+  route: string,
+  body: PreflightAppRegistration | BuildProfileBody,
+): Promise<PreflightEnvelope> {
+  const fetchImpl = connection.fetch ?? fetch;
+  const response = await fetchImpl(
+    `${connection.baseUrl.replace(/\/$/, "")}/api/preflight/v1${route}`,
+    {
+      method,
+      headers: {
+        authorization: `Bearer ${connection.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  const text = await response.text();
+  let json: PreflightEnvelope = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = {};
+  }
+  if (!response.ok) {
+    throw new Error(
+      `${method} ${route} failed (${response.status}): ${json.error?.message ?? text.slice(0, 200)}`,
+    );
+  }
+  return json;
+}
+
+/**
+ * Registers the Expo app with Preflight and uploads its build profiles.
+ * Returns the Preflight app id. Does not touch signing credentials.
+ */
+export async function registerWithPreflight(
+  connection: PreflightConnection,
+  projectPath: string,
+  displayName: string,
+): Promise<string> {
+  const registration = preflightAppRegistration(
+    projectPath,
+    connection.workspaceId,
+    displayName,
+  );
+  const created = await preflightRequest(
+    connection,
+    "POST",
+    "/apps",
+    registration,
+  );
+  const appId = created.data?.app?.id;
+  if (!appId) {
+    throw new Error("Preflight did not return an app id");
+  }
+  setBuildProfilesAppId(projectPath, appId);
+  for (const profile of readBuildProfiles(projectPath)) {
+    await preflightRequest(
+      connection,
+      "PUT",
+      `/apps/${encodeURIComponent(appId)}/build-profiles`,
+      profile,
+    );
+  }
+  return appId;
+}
+
+/** The steps a developer runs once Preflight has the app (or without a token). */
+export function preflightNextSteps(appId: string | null): string[] {
+  const app = appId ?? "$PREFLIGHT_APP_ID";
+  const steps = [
+    "Mobile release runs through Preflight (docs/mobile/preflight-release.md):",
+  ];
+  if (!appId) {
+    steps.push(
+      "1. Export PREFLIGHT_TOKEN and PREFLIGHT_WORKSPACE_ID, then re-run provisioning, or register the app in Preflight and set PREFLIGHT_APP_ID in apps/expo/preflight/build-profiles.json.",
+      `2. Upload the build profiles: cd ${MOBILE_DIR} && pnpm preflight:profiles`,
+    );
+  }
+  steps.push(
+    `- Signing: preflight credentials doctor --app ${app} --fix`,
+    `- Push keys: POST /api/preflight/v1/apps/${app}/push/keys {"scope":"push:register"} (public, into PREFLIGHT_PUSH_REGISTER_KEY) and {"scope":"push:send"} (backend secret PREFLIGHT_PUSH_SEND_KEY)`,
+    `- OTA code signing: POST /api/preflight/v1/apps/${app}/ota/code-signing, save the certificate as ${MOBILE_DIR}/certs/ota-code-signing.pem`,
+    `- Store build: cd ${MOBILE_DIR} && PREFLIGHT_APP_ID=${app} pnpm build:beta`,
+  );
+  return steps;
+}
+
+async function provisionPreflight(config: ProvisionConfig): Promise<boolean> {
   if (!config.platforms.mobile) {
     return false;
   }
 
-  if (!isCliInstalled("eas")) {
-    p.log.warn(`EAS CLI not found. Install with: ${CLI_TOOLS.eas.installHint}`);
-    return false;
-  }
-
-  if (!isCliAuthenticated("eas")) {
-    p.log.warn("Please run `eas login` first");
+  const token = process.env.PREFLIGHT_TOKEN?.trim();
+  const workspaceId = process.env.PREFLIGHT_WORKSPACE_ID?.trim();
+  if (!token || !workspaceId) {
+    p.log.warn(
+      "PREFLIGHT_TOKEN / PREFLIGHT_WORKSPACE_ID not set; skipping Preflight registration.",
+    );
+    for (const step of preflightNextSteps(null)) p.log.message(pc.cyan(step));
     return false;
   }
 
   const shouldSetup = await p.confirm({
-    message: "Set up EAS Build for mobile?",
+    message:
+      "Register the mobile app with Preflight and upload its build profiles?",
     initialValue: true,
   });
-
   if (p.isCancel(shouldSetup) || !shouldSetup) {
     return false;
   }
 
+  const connection: PreflightConnection = {
+    baseUrl: process.env.PREFLIGHT_URL?.trim() || DEFAULT_PREFLIGHT_URL,
+    token,
+    workspaceId,
+  };
   const spinner = p.spinner();
-  spinner.start("Configuring EAS...");
-
-  const initResult = await runCommand(
-    "eas init --non-interactive",
-    `${config.projectPath}/apps/expo`,
-  );
-
-  if (!initResult.success) {
-    spinner.stop("EAS init failed");
-    p.log.error(initResult.output);
+  spinner.start("Registering with Preflight...");
+  let appId: string;
+  try {
+    appId = await registerWithPreflight(
+      connection,
+      config.projectPath,
+      config.displayName ?? config.appName,
+    );
+  } catch (error) {
+    spinner.stop("Preflight registration failed");
+    p.log.error(commandFailureMessage(error));
     return false;
   }
+  spinner.stop(`Registered Preflight app ${appId}; build profiles uploaded`);
 
-  const configResult = await runCommand(
-    "eas build:configure --platform all",
-    `${config.projectPath}/apps/expo`,
-  );
-
-  if (configResult.success) {
-    spinner.stop("EAS configured!");
-    p.log.info("Run `eas build` in apps/expo when ready to build");
-    return true;
+  if (isCliInstalled("preflight")) {
+    const doctor = await runCommand(
+      `preflight credentials doctor --app ${appId} --fix`,
+      config.projectPath,
+    );
+    if (doctor.success) {
+      p.log.info(doctor.output);
+    } else {
+      p.log.warn(`Credentials doctor reported problems:\n${doctor.output}`);
+    }
   } else {
-    spinner.stop("EAS configure failed");
-    p.log.error(configResult.output);
-    return false;
+    p.log.warn(
+      `Preflight CLI not found (${CLI_TOOLS.preflight.installHint}); run the credentials doctor later.`,
+    );
   }
+
+  for (const step of preflightNextSteps(appId)) p.log.message(pc.cyan(step));
+  return true;
+}
+
+/** The pnpm filter for the generated app's db package (`<scope>/db`). */
+export function dbPackageName(
+  config: Pick<ProvisionConfig, "packageScope">,
+): string {
+  const scope = config.packageScope?.trim() || "@gmacko";
+  return `${scope.startsWith("@") ? scope : `@${scope}`}/db`;
+}
+
+/** The commands the local D1 step runs, in order. */
+export function localDatabaseCommands(
+  config: Pick<ProvisionConfig, "packageScope">,
+): string[] {
+  return [`pnpm -F ${dbPackageName(config)} migrate:local`, "pnpm db:seed"];
 }
 
 /**
@@ -292,17 +504,15 @@ async function provisionLocalDatabase(
   const spinner = p.spinner();
   spinner.start("Applying D1 migrations to the local database...");
 
-  const migrate = await runCommand(
-    "pnpm -F @gmacko/db migrate:local",
-    config.projectPath,
-  );
+  const [migrateCommand, seedCommand] = localDatabaseCommands(config);
+  const migrate = await runCommand(migrateCommand ?? "", config.projectPath);
   if (!migrate.success) {
     spinner.stop("Failed to migrate the local D1");
     p.log.error(migrate.output);
     return false;
   }
 
-  const seed = await runCommand("pnpm db:seed", config.projectPath);
+  const seed = await runCommand(seedCommand ?? "", config.projectPath);
   if (!seed.success) {
     spinner.stop("Migrated, but the seed failed");
     p.log.error(seed.output);
@@ -323,7 +533,12 @@ export function workerName(appName: string): string {
 }
 
 /** The provisioning steps the picker offers, in prompt order. */
-export type ProvisionService = "git" | "database" | "forgegraph" | "eas";
+export type ProvisionService =
+  | "git"
+  | "database"
+  | "forgegraph"
+  | "dataflare"
+  | "preflight";
 
 export interface ProvisionServiceOption {
   value: ProvisionService;
@@ -357,16 +572,49 @@ export function provisionServiceOptions(
       hint: config.platforms.web ? "recommended" : "web not selected",
     },
     {
-      value: "eas",
-      label: "EAS Build (Expo)",
+      value: "dataflare",
+      label: "Dataflare analytics (find or set up a deployment)",
+      hint: "needs a Cloudflare login (wrangler)",
+    },
+    {
+      value: "preflight",
+      label: "Preflight (mobile builds, signing, OTA, push)",
       hint: config.platforms.mobile
-        ? isInstalled("eas")
+        ? isInstalled("preflight")
           ? "available"
           : "CLI not found"
         : "mobile not selected",
     },
   ];
 }
+
+/** The Dataflare flow's prompts, on @clack/prompts. */
+const clackDataflareUi: DataflareUi = {
+  async select(message, options) {
+    const value = await p.select({ message, options });
+    return p.isCancel(value) ? null : String(value);
+  },
+  async confirm(message) {
+    const value = await p.confirm({ message, initialValue: false });
+    return !p.isCancel(value) && value === true;
+  },
+  async text(message, initialValue, validate) {
+    const value = await p.text({
+      message,
+      initialValue,
+      validate: validate ? (v) => validate(v ?? "") : undefined,
+    });
+    return p.isCancel(value) ? null : value;
+  },
+  async password(message) {
+    const value = await p.password({ message, mask: "*" });
+    return p.isCancel(value) ? null : value;
+  },
+  info: (message) => p.log.info(message),
+  warn: (message) => p.log.warn(message),
+  error: (message) => p.log.error(message),
+  step: (message) => p.log.step(message),
+};
 
 export async function runProvisioning(config: ProvisionConfig): Promise<void> {
   p.intro(pc.bgMagenta(pc.white(" Provisioning Services ")));
@@ -396,8 +644,19 @@ export async function runProvisioning(config: ProvisionConfig): Promise<void> {
     results.forgegraph = await provisionForgeGraph(config);
   }
 
-  if (selectedServices.includes("eas")) {
-    results.eas = await provisionEAS(config);
+  if (selectedServices.includes("dataflare")) {
+    results.dataflare = await provisionDataflare(
+      {
+        projectPath: config.projectPath,
+        appName: config.appName,
+        productionDomain: config.productionDomain,
+      },
+      { ui: clackDataflareUi, isTTY: Boolean(process.stdout.isTTY) },
+    );
+  }
+
+  if (selectedServices.includes("preflight")) {
+    results.preflight = await provisionPreflight(config);
   }
 
   p.outro("Provisioning complete!");

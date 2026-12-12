@@ -28,6 +28,7 @@ export const Scope = Schema.Literals([
   "profile:read",
   "api_keys:read",
   "api_keys:manage",
+  "feedback:write",
   "platform:admin",
 ]);
 export type Scope = typeof Scope.Type;
@@ -73,6 +74,10 @@ export const SCOPES: Readonly<Record<Scope, ScopeInfo>> = {
     description: "Create and revoke API keys",
     grantable: "key-only",
   },
+  "feedback:write": {
+    description: "Send feedback about this app to its maintainers",
+    grantable: "oauth",
+  },
   "platform:admin": {
     description: "Platform administration (platform admins only)",
     grantable: "key-only",
@@ -87,10 +92,20 @@ export const OAUTH_SCOPES: ReadonlyArray<Scope> = ALL_SCOPES.filter(
   (scope) => SCOPES[scope].grantable === "oauth",
 );
 
-/** Scopes pre-selected on the consent page and key form: the reads. */
-export const DEFAULT_SCOPES: ReadonlyArray<Scope> = ALL_SCOPES.filter((scope) =>
+/** Every `:read` scope, in catalog order. */
+export const READ_SCOPES: ReadonlyArray<Scope> = ALL_SCOPES.filter((scope) =>
   scope.endsWith(":read"),
 );
+
+/**
+ * Scopes pre-selected on the consent page and key form: the reads, and
+ * `feedback:write`, so a connected agent can report what it trips over
+ * (`provide_feedback`) unless the user unticks it.
+ */
+export const DEFAULT_SCOPES: ReadonlyArray<Scope> = [
+  ...READ_SCOPES,
+  "feedback:write",
+];
 
 const scopeSet: ReadonlySet<string> = new Set(ALL_SCOPES);
 
@@ -113,7 +128,7 @@ export const toScopes = (values: ReadonlyArray<string>): ReadonlyArray<Scope> =>
 export const LEGACY_PERMISSION_SCOPES: Readonly<
   Record<"read" | "write" | "delete" | "admin", ReadonlyArray<Scope>>
 > = {
-  read: DEFAULT_SCOPES,
+  read: READ_SCOPES,
   write: [
     "posts:write",
     "preferences:write",

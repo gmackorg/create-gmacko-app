@@ -27,30 +27,29 @@ on:
         required: false
         default: "typescript,python"
 
-env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Turbo remote-cache env (TURBO_TOKEN, team ci) comes from fleet/setup.
 
 jobs:
   generate-spec:
     name: Generate OpenAPI Spec
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Generate OpenAPI spec
         # OpenApi.fromApi(AppApi) over @gmacko/domain: the contract's own
@@ -81,7 +80,7 @@ jobs:
   generate-sdks:
     name: Generate SDKs
     needs: generate-spec
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -91,14 +90,15 @@ jobs:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm and the runner's /pnpm-store env only; the generator's
+      # own install runs below, after the spec is downloaded.
+      - name: Setup toolchain
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
+          install: "false"
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Setup Java (for openapi-generator)
         uses: https://git.forgegraf.com/gmackie/ci-actions/setup-java@9681ef93e12f50014fd38c9b3eba320a87c8b80e
@@ -132,7 +132,7 @@ jobs:
     name: Publish SDKs
     needs: generate-sdks
     if: github.event_name == 'release'
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 30
     permissions:
       contents: write

@@ -17,6 +17,7 @@ import type { ApiClient } from "../client";
 import { ApiClientError } from "../errors";
 import { adminMutations, adminQueries } from "./admin";
 import { authMutations, authQueries } from "./auth";
+import { feedbackMutations, feedbackQueries } from "./feedback";
 import { healthMutations, healthQueries } from "./health";
 import { applyInvalidation } from "./invalidation";
 import { oauthMutations, oauthQueries } from "./oauth";
@@ -62,6 +63,7 @@ export const makeQueries = (api: ApiClient) => ({
   settings: settingsQueries(api),
   admin: adminQueries(api),
   oauth: oauthQueries(api),
+  feedback: feedbackQueries(api),
   health: healthQueries(api),
 });
 export type Queries = ReturnType<typeof makeQueries>;
@@ -73,6 +75,7 @@ export const makeMutations = (api: ApiClient) => ({
   settings: settingsMutations(api),
   admin: adminMutations(api),
   oauth: oauthMutations(api),
+  feedback: feedbackMutations(api),
   health: healthMutations(api),
 });
 export type Mutations = ReturnType<typeof makeMutations>;

@@ -166,7 +166,13 @@ describe("invalidation map", () => {
 
   it("only invalidates keys the registry produces (or clears everything)", () => {
     const keys = [...registeredKeys().values()];
+    // Mutations that change nothing the client caches, said explicitly.
+    const noCachedState = new Set(["feedback.submit"]);
     for (const [id, targets] of Object.entries(invalidation)) {
+      if (noCachedState.has(id)) {
+        expect(targets, id).toEqual([]);
+        continue;
+      }
       expect(targets.length, `${id} invalidates nothing`).toBeGreaterThan(0);
       for (const target of targets) {
         if (target === CLEAR_ALL) continue;

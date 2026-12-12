@@ -45,6 +45,8 @@ export const invalidation = {
   "settings.deleteAccount": [CLEAR_ALL],
   "oauth.selectWorkspace": [k.oauth.workspaces()],
   "oauth.revokeConnection": [k.oauth.listConnections()],
+  // Files an issue in the app's tracker; nothing the client caches changes.
+  "feedback.submit": [],
   "admin.updateLaunchControls": [
     k.settings.launchState(),
     k.admin.launchControls(),

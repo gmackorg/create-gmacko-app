@@ -1,25 +1,33 @@
 /**
- * Browser-side providers. PostHog is on only when `VITE_POSTHOG_KEY` is
- * set; without it the tree renders unchanged and nothing is loaded. The
- * provider initialises with `@gmacko/analytics/web`'s CSP-safe defaults (no
- * lazily-injected scripts; see src/server/headers.ts for the policy and
- * the nonce upgrade path).
+ * Browser-side providers. `AnalyticsIdentity` keeps Dataflare (started in
+ * src/client.tsx through `initAnalytics`) on the signed-in user: it
+ * identifies by the opaque user id on sign-in or a restored session, and
+ * resets on sign-out. Feature flags need no provider: read them with
+ * `useFeatureFlag` / `isFeatureEnabled` from `~/lib/analytics`.
  */
-import { PostHogProvider } from "@gmacko/analytics/web";
-import type { ReactNode } from "react";
 
-import { env } from "~/env";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useEffect } from "react";
+
+import { syncUser } from "~/lib/analytics";
+import { queries } from "~/lib/api";
+
+function AnalyticsIdentity() {
+  // Not the suspense hook: this also renders under the root error view,
+  // where the session query may be the thing that failed.
+  const { data } = useQuery(queries.auth.session());
+  const userId = data === undefined ? undefined : (data.user?.id ?? null);
+  useEffect(() => {
+    if (userId !== undefined) syncUser(userId);
+  }, [userId]);
+  return null;
+}
 
 export function Providers({ children }: { children: ReactNode }) {
-  const key = env.VITE_POSTHOG_KEY;
-  if (!key) return children;
   return (
-    <PostHogProvider
-      apiKey={key}
-      apiHost={env.VITE_POSTHOG_HOST}
-      environment={import.meta.env.MODE}
-    >
+    <>
+      <AnalyticsIdentity />
       {children}
-    </PostHogProvider>
+    </>
   );
 }

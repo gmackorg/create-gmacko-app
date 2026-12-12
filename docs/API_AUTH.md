@@ -6,7 +6,7 @@
 Every endpoint of `AppApi` (`packages/domain/src/api.ts`) names the credential it accepts. This table is
 read back out of the contract with `HttpApi.reflect`, so it is the contract, not a description of it.
 
-39 endpoints (health 4, auth 2, posts 4, settings 14, admin 11, oauth 4); 10 public.
+40 endpoints (health 4, auth 2, posts 4, settings 14, admin 11, oauth 4); 10 public.
 
 ## Credentials
 
@@ -45,6 +45,7 @@ account and completing bootstrap are `Session` only: a leaked key must never rea
 | `profile:read` | Read your profile | oauth |
 | `api_keys:read` | List your API keys | oauth |
 | `api_keys:manage` | Create and revoke API keys | key-only |
+| `feedback:write` | Send feedback about this app to its maintainers | oauth |
 | `platform:admin` | Platform administration (platform admins only) | key-only |
 
 ## Endpoints
@@ -59,6 +60,7 @@ cookie), else the client address.
 
 | Group | Endpoint | Method | Path | Credential | Scope | Roles | Rate limit | Success | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| feedback | `submit` | POST | `/api/feedback` | `RequireScope(feedback:write)` | feedback:write | — | feedback | 201 | 401 `Unauthorized`, 403 `Forbidden`, 429 `RateLimited`, 500 `InternalError`, 503 `FeedbackUnavailable` |
 | health | `live` | GET | `/api/health/live` | public | — | — | — | 200 | — |
 | health | `ready` | GET | `/api/health/ready` | public | — | — | — | 200 | 503 `Unhealthy` |
 | health | `full` | GET | `/api/health` | public | — | — | — | 200 | 503 `UnhealthyReport` |

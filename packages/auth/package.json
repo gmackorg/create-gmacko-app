@@ -8,6 +8,7 @@
     "./client": "./src/client.ts",
     "./api-keys": "./src/api-keys.ts",
     "./middleware": "./src/middleware.ts",
+    "./nathan": "./src/nathan.ts",
     "./oauth-provider": "./src/oauth-provider.ts",
     "./oauth-tokens": "./src/oauth-tokens.ts",
     "./request-context": "./src/request-context.ts",
@@ -18,7 +19,7 @@
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "format": "biome check .",
-    "generate": "mkdir -p ../db/.cache && pnpx auth@1.7.14 generate --config script/auth-cli.ts --output ../db/.cache/auth-schema.generated.ts -y && echo \"Wrote packages/db/.cache/auth-schema.generated.ts. Reconcile it into packages/db/src/auth-schema.ts by hand (see that file's header); the committed schema is never overwritten.\"",
+    "generate": "mkdir -p ../db/.cache && pnpx auth@1.7.26 generate --config script/auth-cli.ts --output ../db/.cache/auth-schema.generated.ts -y && echo \"Wrote packages/db/.cache/auth-schema.generated.ts. Reconcile it into packages/db/src/auth-schema.ts by hand (see that file's header); the committed schema is never overwritten.\"",
     "lint": "oxlint .",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -40,6 +41,6 @@
     "@types/node": "catalog:",
     "oxlint": "catalog:",
     "typescript": "catalog:",
-    "vitest": "^4.1.0"
+    "vitest": "catalog:"
   }
 }

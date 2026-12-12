@@ -37,7 +37,6 @@ export async function initI18nNative(
   const locale = initialLocale ?? getDeviceLocale();
 
   await i18next.init({
-    compatibilityJSON: "v4",
     lng: locale,
     fallbackLng: defaultLocale,
     resources,

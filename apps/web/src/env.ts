@@ -12,8 +12,20 @@ import { z } from "zod/v4";
 export const env = createEnv({
   clientPrefix: "VITE_",
   client: {
-    VITE_POSTHOG_KEY: z.string().optional(),
-    VITE_POSTHOG_HOST: z.url().optional(),
+    // Dataflare (observe.gmac.io, or the app's own): product analytics and
+    // feature flags. Host or project unset → the browser SDK never starts.
+    // The host is the collector's URL, or "/_glass" when the Worker has a
+    // DATAFLARE service binding (src/server/dataflare).
+    VITE_DATAFLARE_HOST: z.string().optional(),
+    VITE_DATAFLARE_PROJECT: z.string().optional(),
+    // Kill switch: "off" keeps the SDK unloaded without a code change.
+    VITE_DATAFLARE: z.enum(["on", "off"]).default("on"),
+    // "cookieless" (default) stores nothing on the device; feature flags
+    // then read their defaults. "localStorage" keeps a device id, which
+    // flags need (with the consent your audience requires).
+    VITE_DATAFLARE_PERSISTENCE: z
+      .enum(["cookieless", "localStorage"])
+      .default("cookieless"),
     VITE_SENTRY_DSN: z.url().optional(),
   },
   runtimeEnv: import.meta.env,

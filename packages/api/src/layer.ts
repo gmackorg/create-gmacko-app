@@ -19,6 +19,7 @@ import { AuthHandlers } from "./auth/handlers";
 import type { Background } from "./background";
 import { EndpointBoundaryLive } from "./boundary";
 import { AppConfig } from "./config";
+import { FeedbackHandlers } from "./feedback/handlers";
 import { HealthHandlers } from "./health/handlers";
 import { OAuthHandlers } from "./oauth/handlers";
 import { PostsHandlers } from "./posts/handlers";
@@ -54,6 +55,7 @@ const Handlers = Layer.mergeAll(
   SettingsHandlers,
   AdminHandlers,
   OAuthHandlers,
+  FeedbackHandlers,
 );
 
 /** The services the app provides; everything else is built here. */

@@ -37,6 +37,16 @@ export interface AuthConfig {
         readonly url?: string | undefined;
       })
     | undefined;
+  /**
+   * Nathan as an upstream OIDC provider: all three of NATHAN_ISSUER,
+   * NATHAN_CLIENT_ID and NATHAN_CLIENT_SECRET, or absent (see
+   * `@gmacko/auth/nathan`'s `resolveNathanConfig`).
+   */
+  readonly nathan?:
+    | (OAuthClientConfig & {
+        readonly issuer: string;
+      })
+    | undefined;
 }
 
 /**
@@ -55,6 +65,20 @@ export interface FeatureFlags {
   readonly stripe: boolean;
 }
 
+/**
+ * Where `POST /api/feedback` files issues: a Kanbanger project, reached
+ * through Kanbanger's Linear-compatible GraphQL API with a workspace API
+ * key. Absent → feedback answers 503 `not-configured`.
+ */
+export interface FeedbackConfig {
+  /** `https://tasks.gmac.io/graphql` unless overridden. */
+  readonly endpoint: string;
+  /** A Kanbanger API key (`lc_…` / `lin_api_…`); server-side only. */
+  readonly apiKey: string;
+  /** The project's UUID; its first team receives the issues. */
+  readonly projectId: string;
+}
+
 export interface AppConfigShape {
   readonly stage: Stage;
   /** The build's version (Vite `__APP_VERSION__`): telemetry, Sentry, health. */
@@ -70,6 +94,8 @@ export interface AppConfigShape {
     readonly headers: Readonly<Record<string, string>>;
   };
   readonly features: FeatureFlags;
+  /** Unset in a bare checkout and in tests that do not file feedback. */
+  readonly feedback?: FeedbackConfig | undefined;
 }
 
 /** The switches as `@gmacko/config` ships them. */

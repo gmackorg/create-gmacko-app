@@ -22,6 +22,11 @@ plan's Overview. Every Phase 0 kill criterion passed, so no fallback is in use.
 > `effect/{http,http-api,sql,observability}`. drizzle-orm rc5 still imports the old SQL paths, so it carries
 > `patches/drizzle-orm@1.0.0-rc.5-169397b.patch` until upstream catches up. The table below is the Phase 0 record.
 
+> **Amended 2026-11-22 (CREA-16, Fleet Catalog 2026.11.18):** `effect` and `@effect/*` are on 4.1.4. drizzle-orm and
+> drizzle-kit moved to the official tagged `1.0.0-rc.5`, which already imports `effect/sql/*`, so the drizzle patch
+> was deleted. drizzle stays on the 1.0 rc line on purpose: `drizzle-orm/effect-d1` does not exist in the newest stable
+> (0.45.x).
+
 | Package | Version | Note |
 | --- | --- | --- |
 | `effect` | 4.0.0-rc.112 | `Context.Service`, `effect/unstable/{httpapi,http,sql,schema,observability}` |

@@ -1,8 +1,10 @@
 import { integrations } from "@gmacko/config";
+// gmacko:begin monitoring.native.import
 import {
   captureExceptionNative,
   capturePreflightException,
 } from "@gmacko/monitoring/native";
+// gmacko:end monitoring.native.import
 import type { ErrorInfo, ReactNode } from "react";
 import { Component } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -39,15 +41,19 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    // gmacko:begin monitoring.native.report
     // Report to Sentry if enabled
     if (integrations.sentry) {
       captureExceptionNative(error);
     }
+    // gmacko:end monitoring.native.report
 
+    // gmacko:begin monitoring.native.preflight-report
     // Dual-report to Preflight (non-fatal — the boundary recovered the tree).
     if (integrations.preflight) {
       capturePreflightException(error, { isFatal: false });
     }
+    // gmacko:end monitoring.native.preflight-report
 
     // Log to console in development
     console.error("ErrorBoundary caught an error:", error, errorInfo);

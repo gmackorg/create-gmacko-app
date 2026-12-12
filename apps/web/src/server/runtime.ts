@@ -2,8 +2,8 @@
  * The only module in the repo allowed to import `cloudflare:workers`.
  *
  * Bindings enter Effect here, as services (`AppConfig`, `Database`,
- * `Background`, `Auth`, observability); `@gmacko/api` turns them into the
- * web handler. Every request shares the ManagedRuntime built below, and
+ * `Background`, `Auth`, `DataflareCapture`, observability); `@gmacko/api`
+ * turns them into the web handler. Every request shares the ManagedRuntime built below, and
  * module scope does no I/O.
  */
 import { env, waitUntil } from "cloudflare:workers";
@@ -27,15 +27,19 @@ import {
 import { OAuthResource, OAuthTokens } from "@gmacko/auth/oauth-tokens";
 import { RequestContext } from "@gmacko/auth/request-context";
 import { Auth } from "@gmacko/auth/service";
+import { isDataflareEnabled } from "@gmacko/config";
 import { Database } from "@gmacko/db";
 import type { RateLimitScope } from "@gmacko/domain";
 import { flushAfter, flushTelemetry, Observability } from "@gmacko/telemetry";
 import { Context, Effect, Layer, ManagedRuntime } from "effect";
 
 import { env as clientEnv } from "~/env";
-import { AuthLive } from "./auth";
+import type { ServerEvent } from "~/lib/analytics";
+import { authLayer } from "./auth";
 import { oauthClientRateKey } from "./auth-dispatch";
 import { fromBindings, webFromBindings } from "./config";
+import { DataflareCapture } from "./dataflare/capture";
+import { bindDataflareProxy } from "./dataflare/proxy";
 import { mcpRequestHandler, protectedResourceMetadata } from "./mcp";
 import { createStorageHandlers } from "./storage";
 import type { StripeWebhookLedger } from "./stripe-webhook";
@@ -49,8 +53,8 @@ export const config = fromBindings(env, { version: __APP_VERSION__ });
 
 /** What the web app itself reads from the bindings, beyond `AppConfig`. */
 export const webConfig = webFromBindings(env, {
-  posthogHost: clientEnv.VITE_POSTHOG_HOST,
   sentryDsn: clientEnv.VITE_SENTRY_DSN,
+  dataflareHost: clientEnv.VITE_DATAFLARE_HOST,
 });
 
 const AppConfigLive = Layer.succeed(AppConfig)(config);
@@ -88,12 +92,57 @@ const RateLimiterLive = RateLimiter.layerCloudflare({
   limits: rateLimitsFor(config.stage),
 }).pipe(Layer.provide(DatabaseLive));
 
+/**
+ * Server-side analytics. `DATAFLARE` is an optional service binding (not in
+ * wrangler.jsonc by default): read on every send, so a capture against a
+ * Worker deployed without it logs `binding_missing` instead of throwing.
+ * Without a binding the events go to `DATAFLARE_HOST`; without a project
+ * nothing is sent.
+ */
+const DataflareCaptureLive = DataflareCapture.layer({
+  // `integrations.dataflare` off → no project → disabled, whatever the env says.
+  project: isDataflareEnabled() ? webConfig.dataflare.project : undefined,
+  host: webConfig.dataflare.host,
+  binding: () => env.DATAFLARE,
+});
+
+/**
+ * Sends one server analytics event after the response (`Background`, i.e.
+ * `waitUntil`). Resolves once the send is scheduled and never rejects;
+ * `DataflareCapture` logs its own failures. The better-auth sign-up hook and
+ * the Stripe webhook route call it. It reads `runtime` when called, which is
+ * always after module load.
+ */
+export const captureServerEvent = (event: ServerEvent): Promise<void> =>
+  runtime.runPromise(
+    Effect.gen(function* () {
+      const background = yield* Background;
+      const dataflare = yield* DataflareCapture;
+      yield* background.run(dataflare.capture(event));
+    }),
+  );
+
+/**
+ * The same-origin `/_glass/*` proxy to Dataflare (dataflare/proxy.ts), or
+ * `null` when the Worker has no `DATAFLARE` binding: worker.ts mounts it
+ * ahead of the app router only then.
+ */
+export const dataflareProxy:
+  | ((request: Request) => Promise<Response | null>)
+  | null =
+  isDataflareEnabled() && env.DATAFLARE
+    ? bindDataflareProxy(env.DATAFLARE, webConfig.dataflare.host)
+    : null;
+
 /** Every service the app provides, independent of HTTP. Shared by all handlers. */
 const ServicesLive = Layer.mergeAll(
   AppConfigLive,
   Background.layer(waitUntil),
   DatabaseLive,
-  AuthLive.pipe(Layer.provide(Layer.mergeAll(AppConfigLive, DatabaseLive))),
+  DataflareCaptureLive,
+  authLayer(captureServerEvent).pipe(
+    Layer.provide(Layer.mergeAll(AppConfigLive, DatabaseLive)),
+  ),
   // The Cron Trigger's work (worker.ts `scheduled`).
   Jobs.layer.pipe(Layer.provide(DatabaseLive)),
   // The Stripe webhook idempotency ledger (src/routes/api.webhooks.stripe.ts).

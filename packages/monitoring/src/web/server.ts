@@ -9,6 +9,8 @@
 import { integrations } from "@gmacko/config";
 import * as Sentry from "@sentry/cloudflare";
 
+import { noDefaultPii } from "./data-collection";
+
 export interface SentryWorkerConfig {
   dsn: string | undefined;
   /** Deployment stage; defaults to `development`. */
@@ -20,9 +22,10 @@ export interface SentryWorkerConfig {
 }
 
 /**
- * Options for `withSentry`. Tracing stays with the Effect OTLP tracer,
- * hence `skipOpenTelemetrySetup`; the DSN is dropped when the integration
- * is off so the wrapper is a no-op.
+ * Options for `withSentry`. Tracing stays with the Effect OTLP tracer, so
+ * Sentry's OpenTelemetry compatibility tracer stays off (the
+ * `enableOpenTelemetrySetup` default since @sentry/cloudflare 11); the DSN is
+ * dropped when the integration is off so the wrapper is a no-op.
  */
 export function sentryWorkerOptions(
   config: SentryWorkerConfig,
@@ -31,9 +34,8 @@ export function sentryWorkerOptions(
     dsn: integrations.sentry ? config.dsn : undefined,
     environment: config.environment ?? "development",
     release: config.release,
-    skipOpenTelemetrySetup: true,
     tracesSampleRate: config.tracesSampleRate ?? 0,
-    sendDefaultPii: false,
+    dataCollection: noDefaultPii,
   };
 }
 

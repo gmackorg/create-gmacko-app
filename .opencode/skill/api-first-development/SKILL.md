@@ -16,7 +16,7 @@ Build every feature API-first: schema → contract → service + handler → que
 5. **Query layer** — add `queryOptions`/`mutationOptions` and invalidation in `packages/api-client/src/queries/`
 6. **Web UI** — TanStack Start route with loader prefetching and shadcn/ui
 7. **Mobile UI** — Expo screen with the same `queries`/`mutations`
-8. **Observability** — Sentry and PostHog at the client; the endpoint span comes for free
+8. **Observability** — Sentry and Dataflare at the client; the endpoint span comes for free
 9. **Tests** — unit → API → E2E (see `testing` skill)
 
 ## Checklist
@@ -28,7 +28,7 @@ Build every feature API-first: schema → contract → service + handler → que
 - [ ] Web route built with loader prefetching
 - [ ] Mobile screen built with the same queries
 - [ ] Sentry breadcrumbs added for key mutations
-- [ ] PostHog events tracked for key user actions
+- [ ] Dataflare events tracked for key user actions (catalog in `@gmacko/analytics/events`)
 - [ ] Loading / error / empty states handled on both platforms
 - [ ] API tests through `makeTestApi`
 - [ ] Type-check and standards pass (`pnpm check:fast`)
@@ -341,11 +341,11 @@ const create = useMutation({
 ```
 
 ```typescript
-// PostHog — track user behavior
-import { useTrackEvent } from "@gmacko/analytics/web/hooks";
+// Dataflare — track user behavior (add the event to the catalog in
+// @gmacko/analytics/events first; ~/lib/analytics is apps/web's one door)
+import { trackEvent } from "~/lib/analytics";
 
 function FeatureCreateForm() {
-  const trackEvent = useTrackEvent();
   const handleCreate = async (data: CreateFeature) => {
     await create.mutateAsync(data);
     trackEvent("feature_created", { priority: data.priority });
@@ -367,7 +367,7 @@ When building any feature, ensure parity unless explicitly scoped to one platfor
 | Navigation | `<Link>` from `@tanstack/react-router` | `<Link>` from expo-router |
 | Forms | TanStack Form with the domain's `*Form` Standard Schema | same schema, NativeWind inputs |
 | Theme | CSS variables (light/dark) | NativeWind dark: variant |
-| Analytics | `useTrackEvent` | same PostHog SDK |
+| Analytics | `trackEvent` from `~/lib/analytics` | `analytics.track` from `~/lib/analytics` (same catalog) |
 | Auth guard | `beforeLoad` redirect (`~/lib/guards.ts`) | Expo Router redirect |
 
 ## Anti-Patterns to Avoid

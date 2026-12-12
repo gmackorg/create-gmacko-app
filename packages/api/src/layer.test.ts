@@ -460,7 +460,7 @@ describe("rate limit", () => {
     expect(third._tag).toBe("Success");
   });
 
-  it("uses the five scopes @gmacko/config names", () => {
+  it("uses the scopes @gmacko/config names", () => {
     expect([...RateLimitScope.literals]).toEqual([
       ...platformPrimitives.rateLimits.scopes,
     ]);

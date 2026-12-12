@@ -22,9 +22,9 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@gmacko/tsconfig": "workspace:*",
-    "@vitest/coverage-v8": "^4.1.0",
+    "@vitest/coverage-v8": "catalog:",
     "oxlint": "catalog:",
     "typescript": "catalog:",
-    "vitest": "^4.1.0"
+    "vitest": "catalog:"
   }
 }

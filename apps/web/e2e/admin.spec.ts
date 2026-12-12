@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { alice, bob, signIn } from "./helpers/auth";
+import { alice, bob, signIn, signInAsAdmin } from "./helpers/auth";
 import { reset, userByEmail } from "./helpers/db";
 import { gotoReady } from "./helpers/nav";
 
 test.describe("Admin", () => {
-  test.beforeAll(() => {
+  test.beforeEach(() => {
     reset();
   });
 
@@ -32,6 +32,7 @@ test.describe("Admin", () => {
     browser,
     page,
   }) => {
+    await signInAsAdmin(page, alice);
     const member = await browser.newContext();
     const memberPage = await member.newPage();
     await signIn(memberPage, bob);
@@ -42,7 +43,6 @@ test.describe("Admin", () => {
     );
     await member.close();
 
-    await signIn(page, alice);
     await gotoReady(page, "/admin");
     await expect(
       page.getByRole("heading", { name: "Admin Dashboard" }),
@@ -63,7 +63,7 @@ test.describe("Admin", () => {
     browser,
     page,
   }) => {
-    await signIn(page, alice);
+    await signInAsAdmin(page, alice);
     await gotoReady(page, "/admin");
     const form = page.getByTestId("launch-controls-form");
     await form.getByLabel("Announcement").fill("Invites open next week.");
@@ -85,9 +85,14 @@ test.describe("Admin", () => {
   });
 
   test("the users page paginates and changes roles, but never demotes yourself", async ({
+    browser,
     page,
   }) => {
-    await signIn(page, alice);
+    await signInAsAdmin(page, alice);
+    const member = await browser.newContext();
+    await signIn(await member.newPage(), bob);
+    await member.close();
+
     await gotoReady(page, "/admin/users");
     await expect(
       page.getByRole("heading", { name: "User Management" }),

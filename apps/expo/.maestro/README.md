@@ -124,7 +124,7 @@ appId: ${APP_ID}
 
 ## CI Integration
 
-Add to your EAS build workflow:
+Add to a CI workflow that has a built app:
 
 ```yaml
 - name: Run Maestro Tests

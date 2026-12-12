@@ -52,6 +52,7 @@ import {
   type AppConfigShape,
   defaultFeatures,
   type FeatureFlags,
+  type FeedbackConfig,
   type Stage,
 } from "./config";
 // This module is the composition root of the in-process test stack: it builds
@@ -70,7 +71,7 @@ import {
 
 export const TEST_BASE_URL = "http://localhost:3001";
 
-/** The five scopes with a limit no suite reaches; a test passes its own to hit 429. */
+/** Every scope with a limit no suite reaches; a test passes its own to hit 429. */
 export const generousRateLimits: RateLimits = mapRateLimits(
   defaultRateLimits,
   (policy) => ({ ...policy, limit: 1_000_000 }),
@@ -81,6 +82,8 @@ export const testAppConfig = (overrides?: {
   readonly stage?: Stage;
   readonly features?: Partial<FeatureFlags>;
   readonly allowedOrigins?: ReadonlyArray<string>;
+  /** Where feedback is filed; tests stub `fetch` to play Kanbanger. */
+  readonly feedback?: FeedbackConfig;
 }): AppConfigShape => ({
   stage: overrides?.stage ?? "development",
   version: "0.0.0-test",
@@ -96,6 +99,7 @@ export const testAppConfig = (overrides?: {
   },
   otlp: { endpoint: undefined, headers: {} },
   features: { ...defaultFeatures, ...overrides?.features },
+  feedback: overrides?.feedback,
 });
 
 /**
@@ -198,6 +202,7 @@ export interface TestApiOptions {
   readonly stage?: Stage;
   readonly features?: Partial<FeatureFlags>;
   readonly rateLimits?: Partial<RateLimits>;
+  readonly feedback?: FeedbackConfig;
   /** Replaces the sqlite-node database (e.g. one whose queries fail). */
   readonly database?: Layer.Layer<Database> | undefined;
 }

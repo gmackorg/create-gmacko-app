@@ -29,7 +29,7 @@ const PUBLIC = [
 ];
 
 describe("AppApi", () => {
-  it("declares 39 endpoints: auth 2, posts 4, settings 14, admin 11, oauth 4, health 4", () => {
+  it("declares 40 endpoints: auth 2, posts 4, settings 14, admin 11, oauth 4, feedback 1, health 4", () => {
     const byGroup: Record<string, number> = {};
     for (const row of rows) byGroup[row.group] = (byGroup[row.group] ?? 0) + 1;
     expect(byGroup).toEqual({
@@ -38,9 +38,10 @@ describe("AppApi", () => {
       settings: 14,
       admin: 11,
       oauth: 4,
+      feedback: 1,
       health: 4,
     });
-    expect(rows).toHaveLength(39);
+    expect(rows).toHaveLength(40);
   });
 
   it("prefixes everything with /api except the ForgeGraph probe", () => {

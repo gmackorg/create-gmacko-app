@@ -112,7 +112,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PostEncoded_1"
+                    "$ref": "#/components/schemas/PostEncoded"
                   }
                 }
               }
@@ -150,7 +150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostEncoded_1"
+                  "$ref": "#/components/schemas/PostEncoded"
                 }
               }
             }
@@ -221,7 +221,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostEncoded_1"
+                  "$ref": "#/components/schemas/PostEncoded"
                 }
               }
             }
@@ -602,7 +602,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/WorkspaceInviteEncoded_1"
+                    "$ref": "#/components/schemas/WorkspaceInviteEncoded"
                   }
                 }
               }
@@ -660,7 +660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceInviteEncoded_1"
+                  "$ref": "#/components/schemas/WorkspaceInviteEncoded"
                 }
               }
             }
@@ -1788,7 +1788,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[+-]?\\d*\\.?\\d+(?:[Ee][+-]?\\d+)?$"
+              "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
             },
             "required": false
           },
@@ -1797,7 +1797,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[+-]?\\d*\\.?\\d+(?:[Ee][+-]?\\d+)?$"
+              "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
             },
             "required": false
           }
@@ -2319,6 +2319,95 @@
         }
       }
     },
+    "/api/feedback": {
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "operationId": "feedback.submit",
+        "parameters": [],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "FeedbackSubmitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSubmittedEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FeedbackUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitFeedbackEncoded"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/health/live": {
       "get": {
         "tags": [
@@ -2829,6 +2918,37 @@
         ],
         "additionalProperties": false
       },
+      "RateLimitedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RateLimited"
+            ]
+          },
+          "retryAfterSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "retryAfterSeconds"
+        ],
+        "additionalProperties": false
+      },
       "ForbiddenEncoded": {
         "type": "object",
         "properties": {
@@ -2865,6 +2985,113 @@
         },
         "required": [
           "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "FeedbackUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FeedbackUnavailable"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "not-configured",
+              "upstream"
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "FeedbackSubmittedEncoded": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "SubmitFeedbackEncoded": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "friction",
+              "feature-request",
+              "docs",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reporter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "body"
         ],
         "additionalProperties": false
       },
@@ -2945,6 +3172,7 @@
                 "profile:read",
                 "api_keys:read",
                 "api_keys:manage",
+                "feedback:write",
                 "platform:admin"
               ]
             }
@@ -3039,37 +3267,6 @@
         },
         "required": [
           "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "RateLimitedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "RateLimited"
-            ]
-          },
-          "retryAfterSeconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "_tag",
-          "retryAfterSeconds"
         ],
         "additionalProperties": false
       },
@@ -3835,6 +4032,7 @@
                 "profile:read",
                 "api_keys:read",
                 "api_keys:manage",
+                "feedback:write",
                 "platform:admin"
               ]
             }
@@ -3888,6 +4086,7 @@
                   "profile:read",
                   "api_keys:read",
                   "api_keys:manage",
+                  "feedback:write",
                   "platform:admin"
                 ]
               }
@@ -3907,13 +4106,13 @@
                 "profile:read",
                 "api_keys:read",
                 "api_keys:manage",
+                "feedback:write",
                 "platform:admin"
               ]
             }
           },
           "expiresInDays": {
             "type": "integer",
-            "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "exclusiveMinimum": 0
           }
@@ -3952,6 +4151,7 @@
                 "profile:read",
                 "api_keys:read",
                 "api_keys:manage",
+                "feedback:write",
                 "platform:admin"
               ]
             }
@@ -4110,7 +4310,7 @@
         ],
         "additionalProperties": false
       },
-      "WorkspaceInviteEncoded_1": {
+      "WorkspaceInviteEncoded": {
         "type": "object",
         "properties": {
           "id": {
@@ -4424,18 +4624,14 @@
                     "value": {
                       "anyOf": [
                         {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
                           ]
                         },
                         {
@@ -4746,7 +4942,7 @@
         ],
         "additionalProperties": false
       },
-      "PostEncoded_1": {
+      "PostEncoded": {
         "type": "object",
         "properties": {
           "id": {
@@ -4864,6 +5060,9 @@
     },
     {
       "name": "oauth"
+    },
+    {
+      "name": "feedback"
     },
     {
       "name": "health"

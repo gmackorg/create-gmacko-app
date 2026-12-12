@@ -51,18 +51,18 @@ describe("securityHeadersFor", () => {
     const prod = contentSecurityPolicy({
       nonce: "n",
       stage: "production",
-      connectSrc: ["https://us.i.posthog.com"],
+      connectSrc: ["https://observe.gmac.io"],
     });
-    expect(prod).toContain("connect-src 'self' https://us.i.posthog.com;");
+    expect(prod).toContain("connect-src 'self' https://observe.gmac.io;");
     expect(prod).toContain("frame-ancestors 'none'");
     expect(prod).toContain("object-src 'none'");
   });
 
-  it("allows no script origin beyond self and the nonce: PostHog talks over connect-src only", () => {
+  it("allows no script origin beyond self and the nonce: Dataflare talks over connect-src only", () => {
     const csp = contentSecurityPolicy({
       nonce: "n",
       stage: "production",
-      connectSrc: ["https://us.i.posthog.com", "https://o1.ingest.sentry.io"],
+      connectSrc: ["https://observe.gmac.io", "https://o1.ingest.sentry.io"],
     });
     const directive = (name: string) =>
       csp
@@ -70,15 +70,15 @@ describe("securityHeadersFor", () => {
         .find((d) => d.startsWith(`${name} `))
         ?.slice(name.length + 1)
         .split(" ");
-    // Exactly these two sources, so a lazily-injected PostHog script (assets
-    // host) is refused unless it carries the nonce (cspNonceScriptHook).
+    // Exactly these two sources: the bundled dataflare-web SDK needs no
+    // script origin, and the collector's /s.js loader is refused.
     expect(directive("script-src")).toEqual(["'self'", "'nonce-n'"]);
     expect(directive("connect-src")).toEqual([
       "'self'",
-      "https://us.i.posthog.com",
+      "https://observe.gmac.io",
       "https://o1.ingest.sentry.io",
     ]);
-    expect(csp).not.toContain("us-assets.i.posthog.com");
+    expect(directive("script-src")).not.toContain("https://observe.gmac.io");
   });
 
   it("mints a fresh base64 nonce per call", () => {

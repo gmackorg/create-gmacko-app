@@ -16,7 +16,7 @@ import { createMiddleware } from "@tanstack/react-start";
 export interface HeaderOptions {
   readonly nonce: string;
   readonly stage: Stage;
-  /** Extra `connect-src` origins (PostHog, Sentry ingest), when configured. */
+  /** Extra `connect-src` origins (Dataflare, Sentry ingest), when configured. */
   readonly connectSrc?: ReadonlyArray<string> | undefined;
 }
 
@@ -43,15 +43,11 @@ export const contentSecurityPolicy = (options: HeaderOptions): string => {
     "form-action 'self'",
     // Only the app's own bundles and the SSR inline scripts carrying this
     // request's nonce. Third-party scripts are deliberately not allowed:
-    // PostHog (src/providers.tsx) runs with @gmacko/analytics/web's
-    // `cspSafeDefaults`, which turn off every feature posthog-js would load
-    // by injecting a <script> from its assets host (session replay, surveys,
-    // web experiments, exception autocapture); its events go over
-    // `connect-src` (the PostHog origin is in `connectSrc`). To enable one of
-    // those features later, keep this directive and pass
-    // `prepare_external_dependency_script: cspNonceScriptHook()` so the
-    // injected script carries the `csp-nonce` meta's value, rather than
-    // adding the assets host here.
+    // analytics is the `dataflare-web` SDK inside the app's own bundle
+    // (@gmacko/analytics/web), not the collector's injected `/s.js`, so it
+    // needs no `script-src`. Its events and flag requests go over
+    // `connect-src`: same origin through the `/_glass` proxy, or the
+    // collector's origin (in `connectSrc` from VITE_DATAFLARE_HOST).
     `script-src 'self' 'nonce-${options.nonce}'`,
     // React inline `style=` attributes (sonner, tailwind's cascade layers in
     // dev) need inline styles; scripts never do.

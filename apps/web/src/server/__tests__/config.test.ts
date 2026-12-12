@@ -55,6 +55,65 @@ describe("fromBindings", () => {
     }
   });
 
+  it("leaves Nathan off unless all three settings are set", () => {
+    expect(fromBindings({ ...base, STAGE: "development" }).auth.nathan).toBe(
+      undefined,
+    );
+    expect(() =>
+      fromBindings({
+        ...base,
+        STAGE: "development",
+        NATHAN_ISSUER: "https://nathan-stg.gmac.io/api/auth",
+      }),
+    ).toThrow(/Missing: NATHAN_CLIENT_ID, NATHAN_CLIENT_SECRET/);
+    expect(() =>
+      fromBindings({
+        ...base,
+        STAGE: "development",
+        NATHAN_ISSUER: "http://nathan-stg.gmac.io/api/auth",
+        NATHAN_CLIENT_ID: "n",
+        NATHAN_CLIENT_SECRET: "ns",
+      }),
+    ).toThrow(/https/);
+  });
+
+  it("turns feedback on only with both the Kanbanger key and project", () => {
+    const key = { KANBANGER_API_KEY: "lin_api_key" };
+    const project = { KANBANGER_PROJECT_ID: "project-uuid" };
+    expect(fromBindings({ ...base, STAGE: "production" }).feedback).toBe(
+      undefined,
+    );
+    expect(
+      fromBindings({ ...base, ...key, STAGE: "production" }).feedback,
+    ).toBe(undefined);
+    expect(
+      fromBindings({ ...base, ...project, STAGE: "production" }).feedback,
+    ).toBe(undefined);
+    expect(
+      fromBindings({ ...base, ...key, ...project, STAGE: "production" })
+        .feedback,
+    ).toEqual({
+      endpoint: "https://tasks.gmac.io/graphql",
+      apiKey: "lin_api_key",
+      projectId: "project-uuid",
+    });
+  });
+
+  it("refuses a plain-http Kanbanger endpoint outside development", () => {
+    const feedback = {
+      KANBANGER_API_KEY: "lin_api_key",
+      KANBANGER_PROJECT_ID: "project-uuid",
+      KANBANGER_GRAPHQL_ENDPOINT: "http://kanbanger.localhost/graphql",
+    };
+    expect(
+      fromBindings({ ...base, ...feedback, STAGE: "development" }).feedback
+        ?.endpoint,
+    ).toBe("http://kanbanger.localhost/graphql");
+    expect(() =>
+      fromBindings({ ...base, ...feedback, STAGE: "staging" }),
+    ).toThrow(/KANBANGER_GRAPHQL_ENDPOINT must be https/);
+  });
+
   it("rejects an unknown STAGE", () => {
     expect(() => fromBindings({ ...base, STAGE: "prod" })).toThrow();
   });

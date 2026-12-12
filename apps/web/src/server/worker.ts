@@ -19,10 +19,14 @@ import { Effect } from "effect";
 // there is no Layer to import in its place.
 // oxlint-disable-next-line anti-slop-effect/no-service-constructor-imports
 import { makeWorker } from "./make-worker";
-import { flush, runtime } from "./runtime";
+import { dataflareProxy, flush, runtime } from "./runtime";
 
 export default makeWorker<Cloudflare.Env>({
-  fetch: (request) => startEntry.fetch(request),
+  // `/_glass/*` goes to Dataflare before the app router, but only when the
+  // Worker has a DATAFLARE service binding (otherwise `dataflareProxy` is
+  // null and every request is the app's).
+  fetch: async (request) =>
+    (await dataflareProxy?.(request)) ?? startEntry.fetch(request),
   // Runs on the shared ManagedRuntime, so cron work gets the same services
   // (AppConfig, Database, Auth, Background, Jobs) and logger as the HTTP
   // handlers. `Jobs.runScheduled` never fails: a cron tick has nobody to
@@ -41,7 +45,7 @@ export default makeWorker<Cloudflare.Env>({
    * Sentry instruments `fetch` and `scheduled` (isolation scope, error
    * capture, flush on waitUntil). Without a DSN the client is a no-op and
    * the handlers run unchanged. Tracing stays with the Effect OTLP tracer
-   * (`skipOpenTelemetrySetup` in `sentryWorkerOptions`).
+   * (Sentry's OpenTelemetry setup stays off; see `sentryWorkerOptions`).
    */
   sentry: (env) =>
     sentryWorkerOptions({

@@ -32,8 +32,8 @@
     "clean": "git clean -xdf .cache .turbo .wrangler dist node_modules playwright-report test-results"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "^5.2.8",
-    "@fontsource-variable/geist-mono": "^5.2.7",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "@gmacko/analytics": "workspace:*",
     "@gmacko/api": "workspace:*",
     "@gmacko/api-client": "workspace:*",
@@ -47,8 +47,8 @@
     "@gmacko/storage": "workspace:*",
     "@gmacko/telemetry": "workspace:*",
     "@gmacko/ui": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.27.1",
-    "@t3-oss/env-core": "^0.13.10",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@t3-oss/env-core": "0.13.11",
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
@@ -59,14 +59,14 @@
     "effect": "catalog:",
     "react": "catalog:react19",
     "react-dom": "catalog:react19",
-    "react-qr-code": "^2.2.0",
+    "react-qr-code": "2.2.0",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-pool-workers": "catalog:",
-    "@gmacko/cloudfault": "^0.1.0",
+    "@gmacko/cloudfault": "0.3.0",
     "@gmacko/tailwind-config": "workspace:*",
     "@gmacko/tsconfig": "workspace:*",
     "@playwright/test": "catalog:",
@@ -76,12 +76,13 @@
     "@types/react": "catalog:react19",
     "@types/react-dom": "catalog:react19",
     "@vitejs/plugin-react": "catalog:",
+    "@vitest/coverage-v8": "catalog:vitest4",
     "oxlint": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-tsconfig-paths": "^6.1.1",
-    "vitest": "^4.1.0",
+    "vite-tsconfig-paths": "6.1.1",
+    "vitest": "catalog:vitest4",
     "wrangler": "catalog:"
   }
 }

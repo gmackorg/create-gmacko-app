@@ -1,17 +1,69 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 // Three build variants (development / preview / production). `APP_VARIANT` is set
-// per EAS profile in eas.json, or inline for local expo commands. Each variant
-// gets its own bundle id + name so all three install side-by-side; production is
-// produced only through CI (.github/workflows/mobile-production.yml).
+// per Preflight lane in preflight/build-profiles.json (internal → preview,
+// beta/store → production), or inline for local expo commands. Each variant
+// gets its own bundle id + name so all three install side-by-side; store builds
+// are produced by Preflight (.forgejo/workflows/mobile-production.yml or
+// `pnpm build:prod`). See docs/mobile/preflight-release.md.
 const APP_VARIANT = process.env.APP_VARIANT ?? "development";
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
 const ASSOCIATED_DOMAIN =
   process.env.EXPO_PUBLIC_APP_DOMAIN ?? "change-me.example.com";
 
 const SENTRY_DSN = process.env.SENTRY_DSN;
-const POSTHOG_KEY = process.env.POSTHOG_KEY;
-const POSTHOG_HOST = process.env.POSTHOG_HOST ?? "https://us.i.posthog.com";
+
+// Preflight (builds, OTA updates, native push). PREFLIGHT_PUSH_REGISTER_KEY is
+// the app's public `pfpr_` key: it can only register this app's device tokens,
+// so it is safe to ship in the binary. Never put the `pfps_` send key here.
+const PREFLIGHT_URL =
+  process.env.PREFLIGHT_URL ?? "https://preflight.forgegraf.com";
+const PREFLIGHT_APP_ID = process.env.PREFLIGHT_APP_ID;
+const PREFLIGHT_PUSH_REGISTER_KEY = process.env.PREFLIGHT_PUSH_REGISTER_KEY;
+
+/**
+ * OTA updates from Preflight's Expo Updates manifest route:
+ *
+ *   PREFLIGHT_OTA_URL = https://preflight.forgegraf.com/api/preflight/v1/ota/<expo-slug>
+ *
+ * The route picks the update by the `expo-channel-name` header (one channel
+ * per variant: development / preview / production), `expo-platform` and
+ * `expo-runtime-version` (the appVersion policy below). With
+ * `certs/ota-code-signing.pem` present (from
+ * POST /api/preflight/v1/apps/:id/ota/code-signing), the binary only accepts
+ * updates Preflight signed with that key (keyid "main", rsa-v1_5-sha256).
+ * The URL, channel and certificate are compiled into the binary: changing
+ * them needs a new store build.
+ */
+export const OTA_CODE_SIGNING_CERTIFICATE = "./certs/ota-code-signing.pem";
+
+export const getUpdatesConfig = (
+  projectRoot: string,
+  variant: string = APP_VARIANT,
+  otaUrl: string | undefined = process.env.PREFLIGHT_OTA_URL,
+): ExpoConfig["updates"] => {
+  const channel =
+    variant === "production" || variant === "preview" ? variant : "development";
+  const hasCodeSigning = existsSync(
+    path.join(projectRoot, OTA_CODE_SIGNING_CERTIFICATE),
+  );
+  const updates: NonNullable<ExpoConfig["updates"]> = {
+    enabled: Boolean(otaUrl),
+    fallbackToCacheTimeout: 0,
+    requestHeaders: { "expo-channel-name": channel },
+  };
+  if (otaUrl) {
+    updates.url = otaUrl;
+  }
+  if (hasCodeSigning) {
+    updates.codeSigningCertificate = OTA_CODE_SIGNING_CERTIFICATE;
+    updates.codeSigningMetadata = { keyid: "main", alg: "rsa-v1_5-sha256" };
+  }
+  return updates;
+};
 
 const getAppName = (): string => {
   switch (APP_VARIANT) {
@@ -52,10 +104,11 @@ const getSentryConfig = (): ExpoPlugin | null => {
   ];
 };
 
-export default ({ config }: ConfigContext): ExpoConfig => {
+export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const sentryPlugin = getSentryConfig();
   const plugins: ExpoConfig["plugins"] = [
     "expo-apple-authentication",
+    // gmacko:begin pairing.native.camera
     [
       "expo-camera",
       {
@@ -63,8 +116,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           "Allow $(PRODUCT_NAME) to use the camera to scan sign-in QR codes.",
       },
     ],
+    // gmacko:end pairing.native.camera
     "expo-localization",
     "expo-router",
+    // Raises pod targets below the app's iOS floor; Xcode 27.2 rejects
+    // anything under 15.0 (FORGE-442).
+    "./plugins/with-ios-pod-deployment-target",
     "expo-secure-store",
     "expo-web-browser",
     [
@@ -93,10 +150,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     orientation: "portrait",
     icon: "./assets/icon-light.png",
     userInterfaceStyle: "automatic",
-    updates: {
-      fallbackToCacheTimeout: 0,
-      url: "https://u.expo.dev/your-project-id",
-    },
+    updates: getUpdatesConfig(projectRoot),
     runtimeVersion: {
       policy: "appVersion",
     },
@@ -139,13 +193,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       APP_VARIANT,
       API_URL,
       SENTRY_DSN,
-      POSTHOG_KEY,
-      POSTHOG_HOST,
-      eas: {
-        projectId: process.env.EAS_PROJECT_ID,
-      },
+      PREFLIGHT_URL,
+      PREFLIGHT_APP_ID,
+      PREFLIGHT_PUSH_REGISTER_KEY,
     },
-    owner: process.env.EXPO_OWNER,
     experiments: {
       tsconfigPaths: true,
       typedRoutes: true,

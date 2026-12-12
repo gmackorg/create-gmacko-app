@@ -11,9 +11,12 @@
  * injected faults is apps/web/fault/stripe-webhook.fault.ts.
  */
 
-import type { WebhookClaim } from "@gmacko/api";
+import { Background, type WebhookClaim } from "@gmacko/api";
+import { Effect, Layer, Logger, ManagedRuntime } from "effect";
 import { describe, expect, it } from "vitest";
 
+import type { ServerEvent } from "~/lib/analytics";
+import { DataflareCapture } from "../dataflare/capture";
 import type { StripeWebhookLedger } from "../stripe-webhook";
 import { handleStripeWebhook } from "../stripe-webhook";
 
@@ -90,8 +93,8 @@ describe("handleStripeWebhook", () => {
       deliver(event, await sign(event, SECRET)),
       {
         secret: SECRET,
-        onEvent: (type, id) => {
-          seen.push([type, id]);
+        onEvent: (verified) => {
+          seen.push([verified.type, verified.id]);
         },
       },
     );
@@ -111,8 +114,8 @@ describe("handleStripeWebhook", () => {
       const response = await handleStripeWebhook(deliver(event, signature), {
         secret: SECRET,
         events,
-        onEvent: (_type, id) => {
-          seen.push(id);
+        onEvent: (verified) => {
+          seen.push(verified.id);
         },
       });
       // Both deliveries are acknowledged: a 5xx would only make Stripe retry.
@@ -130,8 +133,8 @@ describe("handleStripeWebhook", () => {
       {
         secret: SECRET,
         events,
-        onEvent: (_type, id) => {
-          seen.push(id);
+        onEvent: (verified) => {
+          seen.push(verified.id);
         },
       },
     );
@@ -201,5 +204,192 @@ describe("handleStripeWebhook", () => {
       { secret: SECRET },
     );
     expect(get.status).toBe(405);
+  });
+});
+
+/** `data` of a `customer.subscription.*` event, trimmed to what matters. */
+interface SubscriptionEventData {
+  readonly object: {
+    readonly id: string;
+    readonly object: "subscription";
+    readonly customer: string;
+    readonly status: string;
+  };
+  previous_attributes?: {
+    readonly status?: string;
+    readonly metadata?: object;
+  };
+}
+
+/** A `customer.subscription.*` event as Stripe sends it, trimmed to what matters. */
+const subscriptionEvent = (
+  type: "customer.subscription.created" | "customer.subscription.updated",
+  status: string,
+  previousAttributes?: { readonly status?: string; readonly metadata?: object },
+  id = `evt_${type.split(".").at(-1)}_${status}`,
+) => {
+  const data: SubscriptionEventData = {
+    object: {
+      id: "sub_test_1",
+      object: "subscription",
+      customer: "cus_test_1",
+      status,
+    },
+  };
+  if (previousAttributes !== undefined) {
+    data.previous_attributes = previousAttributes;
+  }
+  return JSON.stringify({
+    id,
+    object: "event",
+    api_version: "2025-01-27.acacia",
+    created: 1_756_900_000,
+    type,
+    data,
+    livemode: false,
+    pending_webhooks: 1,
+    request: { id: null, idempotency_key: null },
+  });
+};
+
+/** Delivers `body` signed, collecting what `capture` receives. */
+const deliverCapturing = async (body: string) => {
+  const captured: Array<ServerEvent> = [];
+  const response = await handleStripeWebhook(
+    deliver(body, await sign(body, SECRET)),
+    {
+      secret: SECRET,
+      capture: (event) => {
+        captured.push(event);
+      },
+    },
+  );
+  return { status: response.status, captured };
+};
+
+describe("subscription_activated", () => {
+  it("is sent for a subscription created active, with id stripe:<event.id>", async () => {
+    const { status, captured } = await deliverCapturing(
+      subscriptionEvent(
+        "customer.subscription.created",
+        "active",
+        undefined,
+        "evt_sub_1",
+      ),
+    );
+    expect(status).toBe(200);
+    expect(captured).toEqual([
+      {
+        event: "subscription_activated",
+        id: "stripe:evt_sub_1",
+        distinctId: "cus_test_1",
+        props: { transition: "created" },
+      },
+    ]);
+  });
+
+  it("is not sent for a subscription created incomplete", async () => {
+    const { status, captured } = await deliverCapturing(
+      subscriptionEvent("customer.subscription.created", "incomplete"),
+    );
+    expect(status).toBe(200);
+    expect(captured).toEqual([]);
+  });
+
+  it("is not sent for an update that did not change the status", async () => {
+    const { captured } = await deliverCapturing(
+      subscriptionEvent("customer.subscription.updated", "active", {
+        metadata: { plan: "pro" },
+      }),
+    );
+    expect(captured).toEqual([]);
+    const { captured: activeToActive } = await deliverCapturing(
+      subscriptionEvent("customer.subscription.updated", "active", {
+        status: "active",
+      }),
+    );
+    expect(activeToActive).toEqual([]);
+  });
+
+  it("is sent for an update from past_due to active", async () => {
+    const { status, captured } = await deliverCapturing(
+      subscriptionEvent(
+        "customer.subscription.updated",
+        "active",
+        { status: "past_due" },
+        "evt_sub_2",
+      ),
+    );
+    expect(status).toBe(200);
+    expect(captured).toEqual([
+      {
+        event: "subscription_activated",
+        id: "stripe:evt_sub_2",
+        distinctId: "cus_test_1",
+        props: { transition: "updated" },
+      },
+    ]);
+  });
+
+  it("acknowledges the delivery and logs one warning when the capture fails", async () => {
+    const warnings: Array<ReadonlyArray<unknown>> = [];
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") {
+        warnings.push(Array.isArray(message) ? message : [message]);
+      }
+    });
+    const runtime = ManagedRuntime.make(
+      Layer.mergeAll(
+        Background.layerSync,
+        DataflareCapture.layer({
+          project: "acme",
+          host: "https://observe.example",
+          fetch: () => Promise.reject(new Error("network down")),
+        }),
+        Logger.layer([logger]),
+      ),
+    );
+    try {
+      const body = subscriptionEvent("customer.subscription.created", "active");
+      const response = await handleStripeWebhook(
+        deliver(body, await sign(body, SECRET)),
+        {
+          secret: SECRET,
+          capture: (event) =>
+            runtime.runPromise(
+              Effect.gen(function* () {
+                const background = yield* Background;
+                const dataflare = yield* DataflareCapture;
+                yield* background.run(dataflare.capture(event));
+              }),
+            ),
+        },
+      );
+      expect(response.status).toBe(200);
+    } finally {
+      await runtime.dispose();
+    }
+    expect(warnings).toEqual([
+      [
+        "dataflare.capture_failed",
+        {
+          event: "subscription_activated",
+          reason: "fetch_failed",
+          status: null,
+        },
+      ],
+    ]);
+  });
+
+  it("acknowledges the delivery even when the capture function throws", async () => {
+    const body = subscriptionEvent("customer.subscription.created", "active");
+    const response = await handleStripeWebhook(
+      deliver(body, await sign(body, SECRET)),
+      {
+        secret: SECRET,
+        capture: () => Promise.reject(new Error("analytics down")),
+      },
+    );
+    expect(response.status).toBe(200);
   });
 });

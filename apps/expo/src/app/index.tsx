@@ -1,7 +1,7 @@
 import { ApiClientError } from "@gmacko/api-client";
 import { Unauthorized } from "@gmacko/domain";
 import { useTranslationsNative } from "@gmacko/i18n/native";
-import { LegendList } from "@legendapp/list";
+import { LegendList } from "@legendapp/list/react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Link, Stack } from "expo-router";
@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { analytics } from "~/lib/analytics";
 import { mutations, queries } from "~/utils/api";
 import { authClient } from "~/utils/auth";
 import { deleteToken } from "~/utils/session-store";
@@ -75,6 +76,7 @@ function CreatePost() {
   const { mutate, error } = useMutation({
     ...mutations.posts.create(),
     onSuccess() {
+      analytics.track("post_created");
       setTitle("");
       setContent("");
     },
@@ -138,6 +140,7 @@ function MobileAuth() {
       throw new Error("Apple sign-in did not return an identity token.");
     }
 
+    analytics.track("sign_in_started", { method: "apple" });
     await authClient.signIn.social({
       provider: "apple",
       idToken: {
@@ -166,8 +169,10 @@ function MobileAuth() {
               // authenticating requests as the signed-out user.
               await deleteToken();
             }
+            analytics.track("signed_out");
             return;
           }
+          analytics.track("sign_in_started", { method: "github" });
           await authClient.signIn.social({
             provider: "github",
             callbackURL: "/",
@@ -179,6 +184,7 @@ function MobileAuth() {
           {session ? t("auth.signOut") : t("auth.signIn") + " With GitHub"}
         </Text>
       </Pressable>
+      {/* gmacko:begin pairing.native.entry */}
       {!session ? (
         <Link asChild href="/pair">
           <Pressable className="border-input mt-3 flex items-center rounded-sm border p-2">
@@ -186,6 +192,7 @@ function MobileAuth() {
           </Pressable>
         </Link>
       ) : null}
+      {/* gmacko:end pairing.native.entry */}
       {!session && appleAuthAvailable ? (
         <AppleAuthentication.AppleAuthenticationButton
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
@@ -206,7 +213,12 @@ export default function Index() {
 
   const postQuery = useQuery(queries.posts.list());
 
-  const deletePostMutation = useMutation(mutations.posts.remove());
+  const deletePostMutation = useMutation({
+    ...mutations.posts.remove(),
+    onSuccess() {
+      analytics.track("post_deleted");
+    },
+  });
 
   return (
     <SafeAreaView className="bg-background">

@@ -25,6 +25,7 @@ export const RateLimitScope = Schema.Literals([
   "signup",
   "api-keys",
   "operator-api",
+  "feedback",
 ]);
 export type RateLimitScope = typeof RateLimitScope.Type;
 

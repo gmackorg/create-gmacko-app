@@ -55,7 +55,7 @@ that build. `deploy:<stage>:dry-run` adds `--dry-run --outdir dist/dry-run`
 - Stages: non-secret values are `vars` in `wrangler.jsonc`; secrets are
   `wrangler secret put KEY --env <stage>`, fed from ForgeGraph by
   `pnpm secrets:push`.
-- Build-time: `VITE_*` (PostHog key/host, Sentry DSN for the browser) are
+- Build-time: `VITE_*` (Dataflare host/project, Sentry DSN for the browser) are
   inlined by Vite; `SENTRY_AUTH_TOKEN` (+ `SENTRY_ORG`, `SENTRY_PROJECT`)
   turns on source-map upload.
 

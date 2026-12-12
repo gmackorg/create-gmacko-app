@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "react-native";
 
+import { AnalyticsTracker } from "~/components/analytics-tracker";
 import { ErrorBoundary } from "~/components/error-boundary";
 import { queryClient } from "~/utils/api";
 import { Providers } from "../providers";
@@ -17,6 +18,7 @@ export default function RootLayout() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <Providers>
+          <AnalyticsTracker />
           <Stack
             screenOptions={{
               headerStyle: {

@@ -14,9 +14,19 @@ export {
   canAutoCreateAccounts,
   defaultFeatures,
   type FeatureFlags,
+  type FeedbackConfig,
   type OAuthClientConfig,
   type Stage,
 } from "./config";
+export {
+  type KanbangerFetch,
+  KanbangerTransport,
+} from "./feedback/kanbanger";
+export {
+  Feedback,
+  type FeedbackSender,
+  type FeedbackShape,
+} from "./feedback/service";
 export {
   type ApiHandler,
   makeWebHandler,

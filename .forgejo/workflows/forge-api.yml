@@ -8,12 +8,12 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: forgec 0.5.0
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 10
     steps:
       - name: Checkout

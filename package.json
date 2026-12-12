@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "^24.0.0",
-    "pnpm": "^10.32.1"
+    "node": "^26.13.1",
+    "pnpm": "^12.21.0"
   },
-  "packageManager": "pnpm@10.32.1",
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
     "build": "turbo run build",
     "clean": "git clean -xdf node_modules",
@@ -48,7 +48,7 @@
     "lint:fix": "oxlint . --fix",
     "lint:ox": "oxlint .",
     "lint:ox:fix": "oxlint . --fix",
-    "lint:ws": "pnpm dlx sherif@latest",
+    "lint:ws": "pnpm dlx sherif@1.13.0",
     "knip": "knip",
     "check:standards": "node scripts/check-app-standards.mjs",
     "test:standards": "vitest run --config scripts/vitest.config.ts",
@@ -72,7 +72,7 @@
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "turbo run build --filter='@gmacko/mcp-server' --filter='@gmacko/api-cli' && changeset publish",
-    "ui-add": "pnpm dlx shadcn@latest add && biome check src --write",
+    "ui-add": "pnpm dlx shadcn@4.23.0 add && biome check src --write",
     "dev:web": "pnpm -F @gmacko/web dev:portless",
     "secrets:push": "node scripts/secrets-push.mjs",
     "deploy:migrate": "node scripts/deploy-stage.mjs --migrate-only",
@@ -83,20 +83,20 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@changesets/cli": "^2.30.0",
+    "@changesets/cli": "3.0.3",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
-    "@forgegraph/cli": "^0.3.0",
-    "@gmacko/emulate": "^0.11.0",
+    "@forgegraph/cli": "0.3.1",
+    "@gmacko/emulate": "0.11.1",
     "@oxlint/plugins": "catalog:",
-    "@turbo/gen": "^2.8.18",
-    "concurrently": "^9.1.0",
+    "@turbo/gen": "2.11.13",
+    "concurrently": "10.0.7",
     "knip": "catalog:",
     "lefthook": "catalog:",
     "oxlint": "catalog:",
-    "portless": "^0.5.0",
-    "turbo": "^2.8.18",
+    "portless": "0.18.1",
+    "turbo": "2.11.13",
     "typescript": "catalog:",
-    "vitest": "^4.1.0"
+    "vitest": "catalog:"
   }
 }

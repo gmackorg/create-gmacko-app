@@ -5,201 +5,251 @@ packages:
   - sdks/openapi
 
 catalog:
-  '@better-auth/expo': 1.7.14
-  '@better-auth/oauth-provider': 1.7.14
-  '@biomejs/biome': ^2.4.8
-  '@cloudflare/vite-plugin': 1.54.3
+  '@better-auth/expo': 1.7.26
+  '@better-auth/oauth-provider': 1.7.26
+  '@biomejs/biome': 2.6.8
+  '@cloudflare/vite-plugin': 1.70.0
+  # 0.23.0 (2026-10-07) was published without the trusted-publisher identity
+  # 0.22.0 and earlier carry, so `trustPolicy: no-downgrade` rejects it. Hold
+  # at 0.22.0 (it also peers vitest ^4.1.0; see the vitest4 catalog).
   '@cloudflare/vitest-pool-workers': 0.22.0
-  '@cloudflare/workers-types': 5.20260903.1
-  '@commitlint/cli': ^20.5.0
-  '@commitlint/config-conventional': ^20.5.0
+  '@cloudflare/workers-types': 5.20261118.1
+  '@commitlint/cli': 21.2.4
+  '@commitlint/config-conventional': 21.2.4
   # Editor-only TypeScript language-service plugin (tooling/typescript/base.json
   # `plugins`): Effect-aware diagnostics, quick fixes and hovers. It never runs
   # under `tsc`, so it cannot change what CI accepts.
-  '@effect/language-service': ^0.87.2
-  '@effect/sql-d1': 4.0.3
-  '@effect/sql-sqlite-node': 4.0.3
+  '@effect/language-service': 0.87.5
+  '@effect/sql-d1': 4.1.4
+  '@effect/sql-sqlite-node': 4.1.4
   # oxlint and @oxlint/plugins MUST move together: a JS plugin is loaded into
   # the linter process, so `@oxlint/plugins` has to be exactly the resolved
   # oxlint version. Both are pinned exact so a caret cannot drift them apart.
   # See tools/oxlint/anti-slop/README.md.
-  '@oxlint/plugins': 1.56.0
-  '@playwright/test': ^1.58.2
-  '@sentry/cloudflare': 10.73.0
-  '@sentry/react': 10.73.0
-  '@sentry/vite-plugin': ^5.4.0
-  '@storybook/addon-a11y': ^10.6.0
-  '@storybook/addon-docs': ^10.6.0
-  '@storybook/react-vite': ^10.6.0
-  '@tailwindcss/postcss': ^4.2.2
-  '@tailwindcss/vite': ^4.2.2
-  '@tanstack/react-form': ^1.28.5
-  '@tanstack/react-query': ^5.102.0
-  '@tanstack/react-router': 1.170.32
-  '@tanstack/react-router-devtools': 1.167.1
-  '@tanstack/react-router-ssr-query': 1.167.2
-  '@tanstack/react-start': 1.168.49
-  '@types/node': ^25.5.0
-  '@vitejs/plugin-react': 6.0.1
+  '@oxlint/plugins': 1.94.0
+  '@playwright/test': 1.65.1
+  '@sentry/cloudflare': 11.14.0
+  '@sentry/react': 11.14.0
+  '@sentry/vite-plugin': 11.14.0
+  '@storybook/addon-a11y': 10.6.7
+  '@storybook/addon-docs': 10.6.7
+  '@storybook/react-vite': 10.6.7
+  '@tailwindcss/postcss': 4.3.5
+  '@tailwindcss/vite': 4.3.5
+  '@tanstack/react-form': 1.33.5
+  '@tanstack/react-query': 5.108.0
+  '@tanstack/react-router': 1.170.46
+  '@tanstack/react-router-devtools': 1.167.3
+  '@tanstack/react-router-ssr-query': 1.167.3
+  '@tanstack/react-start': 1.169.5
+  '@types/node': 26.6.6
+  '@vitejs/plugin-react': 6.3.0
+  '@vitest/coverage-v8': 5.1.1
   # better-auth 1.7.2 was the first published release with the generic OAuth
-  # rewrite (providers as first-class social providers); replaces the expired
-  # pkg.pr.new pin of the unmerged endpoint-override PR #8814.
-  better-auth: 1.7.14
-  # drizzle 1.0 rc5 is the first line that compiles against effect rc.108+
-  # (rc.4 still calls the removed Schema.TaggedErrorClass). Pin exact builds.
-  drizzle-kit: 1.0.0-rc.5-ab785fc
-  drizzle-orm: 1.0.0-rc.5-169397b
-  effect: 4.0.3
-  knip: ^6.0.4
-  lefthook: ^2.1.4
-  oxlint: 1.56.0
-  posthog-js: ^1.362.0
-  storybook: ^10.6.0
-  tailwindcss: ^4.2.2
-  typescript: ^5.9.3
-  vite: 8.0.0
-  vitest: ^4.1.0
-  wrangler: 4.128.0
-  zod: ^4.3.6
+  # rewrite (providers as first-class social providers); it replaced the
+  # expired pkg.pr.new pin of the unmerged endpoint-override PR #8814.
+  better-auth: 1.7.26
+  # drizzle stays on the 1.0 release-candidate line on purpose: packages/db
+  # uses `drizzle-orm/effect-d1`, which does not exist in the newest stable
+  # (0.45.x), so the Fleet Catalog's "newest stable" rule would be a downgrade
+  # that removes the Effect integration. 1.0.0-rc.5 is the official tagged rc
+  # (2026-10-21); rc.4 and older call the removed Schema.TaggedErrorClass.
+  # Pin exact builds, and move to 1.0.0 stable once it ships.
+  drizzle-kit: 1.0.0-rc.5
+  drizzle-orm: 1.0.0-rc.5
+  effect: 4.1.4
+  knip: 6.46.0
+  # 2.2.2 (2026-10-13) was published by hand without the SLSA provenance that
+  # every earlier release carries, so `trustPolicy: no-downgrade` rejects it as
+  # a possible takeover. Hold at the last attested release (2.2.1) until a
+  # newer attested one ages in.
+  lefthook: 2.2.1
+  oxlint: 1.94.0
+  storybook: 10.6.7
+  tailwindcss: 4.3.5
+  typescript: 7.0.2
+  vite: 8.3.8
+  vitest: 5.1.1
+  wrangler: 4.164.0
+  zod: 4.6.7
 
 catalogs:
   react19:
-    '@types/react': ^19.2.14
-    '@types/react-dom': ^19.2.3
-    react: ^19.2.4
-    react-dom: ^19.2.4
+    '@types/react': 19.3.0
+    '@types/react-dom': 19.3.0
+    react: 19.3.1
+    react-dom: 19.3.1
+  # apps/expo only. Expo SDK 58 / react-native 0.88.1 bundle the React 19.3.0
+  # renderer, and RN throws "Incompatible React versions" at startup if
+  # `react` differs from it. The web stays on the fleet's React 19.3.1.
+  react19-native:
+    react: 19.3.0
+    react-dom: 19.3.0
+    '@types/react': 19.3.0
+  # Holdback for the packages that run @cloudflare/vitest-pool-workers
+  # (apps/web, packages/api, packages/db, packages/storage). Every
+  # release up to 0.23.0 peers vitest ^4.1.0; none supports Vitest 5 yet.
+  # Everything else is on the fleet's Vitest 5. Drop this once the pool ships
+  # Vitest 5 support.
+  vitest4:
+    vitest: 4.1.12
+    '@vitest/coverage-v8': 4.1.12
 
-# Builds that are deliberately NOT run. Everything here was already being
-# skipped (pnpm skips any build not in `onlyBuiltDependencies`); naming it
-# turns a warning about the status quo into a recorded decision, and keeps
-# `pnpm install` silent and exit-0 — a scaffolded app must not greet its
-# author with a wall of build warnings, or, under a pnpm that defaults
-# `strict-dep-builds` on, a failed install.
-ignoredBuiltDependencies:
+# Install scripts (pnpm 11+ `allowBuilds`). `true` lets a dependency's
+# build/postinstall run; `false` records a deliberate decision to skip it.
+# Every package that declares an install script must be listed here: with
+# `strictDepBuilds: true` an unlisted one fails `pnpm install`
+# (ERR_PNPM_IGNORED_BUILDS) instead of being skipped silently. A scaffolded
+# app must install silently and exit 0 on its first `pnpm install`, so both
+# kinds of entry are maintained deliberately rather than left to accumulate.
+# Never flip an entry to `true` without reading what its install script does.
+allowBuilds:
+  # --- allowed: these builds are needed ---
+  '@tailwindcss/oxide': true
+  esbuild: true
+  protobufjs: true
+  #
   # --- decided for this repo ---
   # workerd (via wrangler and @cloudflare/vitest-pool-workers). Its install
   # script only re-checks the binary, which already ships prebuilt in the
   # platform package (@cloudflare/workerd-darwin-arm64 and friends) that
   # workerd depends on. Skipping it changes nothing: `wrangler dev`, the
   # Workers test pool, and the fault lane all run.
-  - workerd
+  workerd: false
   # redis-memory-server (via @gmacko/emulate). Its postinstall compiles Redis
   # from source, which fails outright on a stock macOS toolchain — Redis needs
   # GNU Make 4.x and macOS ships 3.81. Denied rather than allowed: nothing
   # here runs a Redis emulator (emulate.config.yaml declares no `redis:`
   # section), so allowing it would buy a guaranteed install failure in
   # exchange for a server we never start.
-  - redis-memory-server
+  redis-memory-server: false
   #
   # --- optional native accelerators; the JS fallback is what we ship on ---
-  - bufferutil
-  - utf-8-validate
-  - msgpackr-extract
-  - better-sqlite3
-  - '@swc/core'
-  - sharp
+  bufferutil: false
+  utf-8-validate: false
+  msgpackr-extract: false
+  better-sqlite3: false
+  '@swc/core': false
+  sharp: false
   #
   # --- self-installing binaries, fetched lazily on first use instead ---
   # lefthook resolves its binary from the platform package; `pnpm prepare`
   # (`lefthook install`) works with this build skipped, which is how the git
   # hooks are installed today.
-  - lefthook
+  lefthook: false
   # @sentry/cli and openapi-generator-cli download an executable/JAR at
   # install time. Both are used only by opt-in lanes (source-map upload with
   # SENTRY_AUTH_TOKEN set; `sdks/openapi` generation) and both fetch on demand
   # when actually invoked.
-  - '@sentry/cli'
-  - '@openapitools/openapi-generator-cli'
+  '@sentry/cli': false
+  '@openapitools/openapi-generator-cli': false
   #
   # --- postinstall is a funding/telemetry notice, not a build ---
-  - core-js
-  - '@nestjs/core'
+  core-js: false
+  '@nestjs/core': false
   #
   # --- transitive of @openapitools/openapi-generator-cli; unused here ---
-  - prisma
-  - '@prisma/client'
-  - '@prisma/engines'
+  prisma: false
+  '@prisma/client': false
+  '@prisma/engines': false
 
 linkWorkspacePackages: true
 
-# Postinstall scripts pnpm is allowed to run. Anything a dependency declares
-# that is in neither this list nor `ignoredBuiltDependencies` makes
-# `pnpm install` print a warning box (and, once `strict-dep-builds` is on by
-# default, fail with ERR_PNPM_IGNORED_BUILDS), so both lists are maintained
-# deliberately rather than left to accumulate.
-onlyBuiltDependencies:
-  - '@tailwindcss/oxide'
-  - esbuild
-  - protobufjs
+# Supply-chain defaults (Fleet Catalog policy, FORGE-443). Do not add
+# minimumReleaseAgeExclude / trustPolicyExclude entries for public packages:
+# if an install fails on one of these, wait for the version to age in or pin
+# an older one.
+# - minimumReleaseAge: only resolve versions published at least 4 days ago
+#   (matches the ForgeGraph registry quarantine; worm releases are usually
+#   pulled within days).
+# - trustPolicy no-downgrade: refuse a version published with weaker trust
+#   (lost provenance / trusted publisher) than earlier releases, the shape of
+#   a stolen-token publish. Versions older than a year are exempt.
+# - strictDepBuilds: an install script not listed in allowBuilds fails the
+#   install.
+# - blockExoticSubdeps: no git/tarball-URL sub-dependencies.
+minimumReleaseAge: 5760
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 525600
+strictDepBuilds: true
+blockExoticSubdeps: true
 
 overrides:
-  # Kill the residual Expo SDK-55 family that Expo autolinking otherwise
-  # compiles into apps/expo (each 55.x native module fails vs RN 0.85.3).
-  "@expo/cli": 56.1.22
-  "@expo/config": 56.0.13
-  "@expo/config-plugins": 56.0.14
-  "@expo/config-types": 56.0.7
-  "@expo/devtools": 56.0.2
-  "@expo/dom-webview": 56.0.6
-  "@expo/local-build-cache-provider": 56.0.11
-  "@expo/log-box": 56.0.14
-  "@expo/metro-config": 56.0.18
-  "@expo/metro-runtime": 56.0.18
-  "@expo/prebuild-config": 56.0.21
-  "@expo/require-utils": 56.1.6
-  "@expo/router-server": 56.0.17
-  "@expo/schema-utils": 56.0.2
+  # Kill the residual Expo SDK-58 family that Expo autolinking otherwise
+  # compiles into apps/expo (each 55.x native module fails vs RN 0.88.1).
+  "@expo/cli": 58.1.21
+  "@expo/config": 58.0.12
+  "@expo/config-plugins": 58.0.13
+  "@expo/config-types": 58.0.3
+  "@expo/devtools": 58.0.2
+  "@expo/dom-webview": 58.0.2
+  "@expo/local-build-cache-provider": 58.0.12
+  "@expo/log-box": 58.0.15
+  "@expo/metro-config": 58.0.23
+  "@expo/metro-runtime": 58.0.17
+  "@expo/prebuild-config": 58.0.20
+  "@expo/require-utils": 58.0.6
+  "@expo/router-server": 58.0.23
+  "@expo/schema-utils": 58.0.3
   '@types/minimatch': 5.1.2
-  # Collapse Expo SDK version skew onto SDK 56 canonical. Packages that don't
+  # Collapse Expo SDK version skew onto SDK 58 canonical. Packages that don't
   # declare expo directly (analytics/i18n/notifications, and purchases via
   # react-native-purchases) otherwise resolve stale expo@54/55 + emc, which
   # breaks expo-notifications' permission types and risks native build skew.
-  expo: 56.0.18
-  expo-apple-authentication: 56.0.4
-  expo-application: 56.0.3
-  expo-asset: 56.0.21
-  expo-camera: 56.0.8
-  expo-clipboard: 56.0.4
-  expo-constants: 56.0.22
-  expo-dev-client: 56.0.24
-  expo-dev-launcher: 56.0.25
-  expo-dev-menu: 56.0.21
-  expo-dev-menu-interface: 56.0.1
-  expo-device: 56.0.4
-  expo-file-system: 56.0.8
-  expo-font: 56.0.7
-  expo-glass-effect: 56.0.4
-  expo-image: 56.0.11
-  expo-json-utils: 56.0.0
-  expo-keep-awake: 56.0.3
-  expo-linking: 56.0.16
-  expo-localization: 56.0.6
-  expo-manifests: 56.0.4
-  expo-modules-autolinking: 56.0.21
-  expo-modules-core: 56.0.22
-  expo-notifications: 56.0.22
-  expo-router: 56.2.17
-  expo-secure-store: 56.0.4
-  expo-server: 56.0.5
-  expo-splash-screen: 56.0.14
-  expo-status-bar: 56.0.4
-  expo-symbols: 56.0.6
-  expo-system-ui: 56.0.5
-  expo-web-browser: 56.0.6
-  lightningcss: 1.30.1
+  expo: 58.0.26
+  expo-apple-authentication: 58.0.3
+  expo-application: 58.1.2
+  expo-asset: 58.0.21
+  expo-camera: 58.0.14
+  expo-clipboard: 58.0.4
+  expo-constants: 58.0.16
+  expo-dev-client: 58.0.21
+  expo-dev-launcher: 58.0.21
+  expo-dev-menu: 58.0.13
+  expo-dev-menu-interface: 58.0.2
+  expo-device: 58.0.5
+  expo-file-system: 58.0.14
+  expo-font: 58.0.12
+  expo-glass-effect: 58.0.5
+  expo-image: 58.0.18
+  expo-json-utils: 58.0.1
+  expo-keep-awake: 58.0.4
+  expo-linking: 58.0.17
+  expo-localization: 58.0.5
+  expo-manifests: 58.0.1
+  expo-modules-autolinking: 58.1.0
+  expo-modules-core: 58.1.0
+  expo-notifications: 58.1.9
+  expo-router: 58.0.32
+  expo-secure-store: 58.0.3
+  expo-server: 58.1.0
+  expo-splash-screen: 58.0.14
+  expo-status-bar: 58.0.5
+  expo-symbols: 58.0.5
+  expo-system-ui: 58.0.7
+  expo-web-browser: 58.1.0
+  lightningcss: 1.33.0
   # Force patched versions of transitive deps with critical advisories
   # (GHSA arbitrary-code-exec / DoS / type-confusion). See deps.yml audit gate.
+  # cross-spawn: GHSA-ghv9-86vm-4v8m, via @modelcontextprotocol/sdk (CREA-25).
+  cross-spawn: ^7.1.0
+  # Optional MongoDB peer of Better Auth, GHSA-qmhq-mh7j-xr7c (CREA-37).
+  mongodb: ^7.8.0
   # `next` is pulled in by better-auth, not by the TanStack app.
   next: '>=16.3.6'
   protobufjs: '>=7.5.5'
   proxy-addr: '>=2.0.8'
-  react-native: 0.85.3
-  # Transitive native modules that resolved below SDK-56 canonical and fail to
-  # compile against RN 0.85.3 (react-native-svg's RCTImageResponseObserverProxy
-  # C++ API changed; expo-image 55 predates RN 0.85).
-  react-native-svg: 15.15.4
-  seroval: '>=1.6.2'
+  react-native: 0.88.1
+  # Optional peer of @react-native/community-cli-plugin; without this pnpm
+  # satisfies it with a stale 0.85.x copy. Keep it equal to react-native.
+  '@react-native/metro-config': 0.88.1
+  # Transitive native modules pinned to the SDK-58 canonical versions
+  # (bundledNativeModules.json). Below canonical they fail to compile against
+  # the pinned react-native (react-native-svg's RCTImageResponseObserverProxy
+  # C++ API changed in RN 0.85).
+  react-native-svg: 15.16.0
+  # 1.8.x: seroval-plugins 1.8 (TanStack Start) imports `seroval/validator`,
+  # which older seroval lacks; a lower floor lets the lockfile keep one.
+  seroval: '>=1.8.2'
   shell-quote: '>=1.11.0'
   tar: '>=7.5.19'
-patchedDependencies:
-  drizzle-orm@1.0.0-rc.5-169397b: patches/drizzle-orm@1.0.0-rc.5-169397b.patch

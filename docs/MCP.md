@@ -23,7 +23,8 @@ separate and unchanged; it is part of the optional operator lane.
    - `/oauth/sign-in` if you are not signed in (any sign-in method);
    - `/oauth/workspace`: pick the **one** workspace the connection may reach;
    - `/oauth/consent`: untick any scope you do not want to give it. Only
-     OAuth-grantable scopes are offered, with the reads pre-ticked.
+     OAuth-grantable scopes are offered, with the reads and
+     `feedback:write` pre-ticked.
 4. The client exchanges the code for an opaque access token (`gmo_…`, one
    hour) and, if it asked for `offline_access`, a refresh token (`gmr_…`).
 
@@ -40,6 +41,9 @@ separate and unchanged; it is part of the optional operator lane.
   `401` to a `gmo_` bearer that did not come through `/mcp`.
 - `api_keys:manage`, `workspace:join` and `platform:admin` are key-only. No
   OAuth client can be granted them.
+- `provide_feedback` (`feedback:write`) lets the connected agent report bugs,
+  friction and docs gaps. Each report is filed as an issue in the app's
+  Kanbanger project for Bob to triage; see [`FEEDBACK.md`](./FEEDBACK.md).
 
 The scope catalog is `packages/domain/src/scopes.ts`, rendered in
 [`docs/API_AUTH.md`](./API_AUTH.md#scopes).

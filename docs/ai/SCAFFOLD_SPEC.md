@@ -35,7 +35,7 @@
 - `--saas-bootstrap` (add the optional Claude SaaS bootstrap pack)
 - `--operator-lane` (keep the CLI + MCP operator lane over the HTTP API: `packages/operator-core`, `packages/api-cli`, `packages/mcp-server`; adds root scripts `api:ops` and `mcp:app`)
 - `--integrations <comma-list>` overrides integration toggles entirely
-  - accepted keys: `sentry,posthog,stripe,revenuecat,notifications,email,realtime,storage`
+  - accepted keys: `sentry,dataflare,forgegraph,stripe,revenuecat,notifications,email,realtime,storage` (`posthog` is a legacy alias for `dataflare`)
 - `--email-provider <resend|none>` (default: `none`)
 - `--storage-provider <r2|none>` (default: `none`)
 - `--forgegraph` (emit `.forgegraph.yaml` and the ForgeGraph scripts; default on)
@@ -73,7 +73,7 @@ There is no `--db`, no `--auth`, and no `--tanstack-start` (the pre-migration Cl
 - **Question:** "Choose an integration preset"
 - **Choices:**
   - "Core only" (all optional OFF)
-  - "Recommended" **[default]**: Sentry + PostHog ON, others OFF
+  - "Recommended" **[default]**: Sentry + Dataflare ON, others OFF
   - "Everything" (all optional ON, providers required)
   - "Custom" (go to Prompt 5)
 - **Validation:** one selection
@@ -82,7 +82,7 @@ There is no `--db`, no `--auth`, and no `--tanstack-start` (the pre-migration Cl
 - **Question:** "Enable integrations"
 - **Toggles:**
   - Sentry (monitoring) **[default ON]**
-  - PostHog (analytics) **[default ON]**
+  - Dataflare (analytics + feature flags) **[default ON]**, per platform
   - Stripe (payments) **[default OFF]**
   - RevenueCat (purchases) **[default OFF]**
   - Notifications (Expo push) **[default OFF]**
@@ -168,7 +168,7 @@ The operator lane (`--operator-lane`) has no prompt of its own; it is a flag, an
       "preset": "recommended",
       "integrations": {
         "sentry": true,
-        "posthog": true,
+        "dataflare": true,
         "stripe": false,
         "email": { "enabled": false, "provider": "none" },
         "realtime": { "enabled": false, "provider": "none" },
@@ -184,7 +184,7 @@ The operator lane (`--operator-lane`) has no prompt of its own; it is a flag, an
 ```ts
 export const integrations = {
   sentry: true,
-  posthog: true,
+  dataflare: true,
   stripe: false,
   email: { enabled: false, provider: "none" },
   realtime: { enabled: false, provider: "none" },
@@ -207,7 +207,7 @@ export type Integrations = typeof integrations;
 - Modify: `apps/web/wrangler.jsonc` — Worker names `<app>-web`, `<app>-web-staging`, `<app>-web-preview`; D1 binding `DB` per environment with placeholder ids
 - Modify: `apps/web/src/env.ts` — browser `VITE_*` validation (`@t3-oss/env-core`) requires vars only for enabled integrations
 - Modify: `apps/web/src/server/config.ts` — `AppConfig.fromBindings` reads the bindings for enabled integrations only
-- Modify: `apps/web/src/providers.tsx` / `src/client.tsx` — conditional PostHog / Sentry wiring
+- Modify: `apps/web/src/providers.tsx` / `src/client.tsx` — Dataflare (`initAnalytics`) / Sentry wiring
 - Keep: `apps/web/src/routes/api.webhooks.stripe.ts` only if Stripe is enabled
 - Keep: `packages/ui/src/**/*.stories.tsx` and the `packages/ui` Storybook config
 
@@ -216,7 +216,7 @@ export type Integrations = typeof integrations;
 - Modify: `apps/expo/app.config.ts`
   - Ensure `scheme` is set deterministically:
     - default: `<app-name>` (kebab-case) truncated to safe length
-- Modify: `apps/expo/src/config/env.ts` (boot validation of the API URL, Sentry, PostHog)
+- Modify: `apps/expo/src/config/env.ts` (boot validation of the API URL and Sentry; Dataflare is off until `EXPO_PUBLIC_DATAFLARE_PROJECT` is set)
 - Modify: `apps/expo/src/providers.tsx`
   - Conditional provider wiring based on `integrations`
 - Modify: `apps/expo/src/utils/auth.ts` (better-auth Expo client; base URL from `src/utils/base-url.ts`)
@@ -317,14 +317,15 @@ Each integration must follow these invariants:
 
 ---
 
-### 3.3 Analytics — PostHog (`integrations.posthog`)
+### 3.3 Analytics and feature flags — Dataflare (`integrations.dataflare`)
+PostHog was removed (CREA-15); see `packages/analytics/PORTING.md`.
 **When ON**
 - Web:
-  - Mount the PostHog provider in `apps/web/src/providers.tsx`
-  - `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` (optional)
+  - `initAnalytics()` in `src/client.tsx` starts the bundled `dataflare-web` SDK; `AnalyticsIdentity` in `apps/web/src/providers.tsx` follows the user
+  - `VITE_DATAFLARE_HOST`, `VITE_DATAFLARE_PROJECT`, `VITE_DATAFLARE` (kill switch), `VITE_DATAFLARE_PERSISTENCE` (all optional; unset → off)
 - Mobile:
-  - Initialize the PostHog native wrapper/provider
-  - `EXPO_PUBLIC_POSTHOG_KEY`, `EXPO_PUBLIC_POSTHOG_HOST` (optional)
+  - `apps/expo/src/lib/analytics.ts` builds the `dataflare-native.ts` client and calls `initDataflareNative`
+  - `EXPO_PUBLIC_DATAFLARE_PROJECT`, `EXPO_PUBLIC_DATAFLARE_HOST`, `EXPO_PUBLIC_DATAFLARE` (all optional; unset project → off)
 
 **When OFF**
 - No provider mounted
@@ -430,10 +431,10 @@ Modify:
 - `apps/web/src/server/worker.ts`: export the handler without `withSentry`
 - `apps/web/src/client.tsx`: remove the browser init
 
-#### If `integrations.posthog === false`
+#### If `integrations.dataflare === false`
 Remove:
 - `packages/analytics/**`
-- PostHog env keys from `.env.example`
+- Dataflare env keys from `.env.example`
 
 Modify:
 - app providers: remove provider branches
@@ -495,7 +496,7 @@ After scaffolding:
   - With prune: removed entirely, no references remain.
 - Defaults produce a working app with:
   - TanStack Start + Effect `HttpApi` on Workers, D1, better-auth, shadcn UI
-  - Sentry + PostHog enabled but not blocking local dev when their values are unset (both are no-ops without a DSN/key in development; the Expo boot check enforces them for preview/production builds)
+  - Sentry + Dataflare enabled but not blocking local dev when their values are unset (both are no-ops without a DSN/project; the Expo boot check enforces Sentry for preview/production builds)
 - `pnpm check:fast` passes on the generated repo.
 
 ---
@@ -517,11 +518,15 @@ After scaffolding:
 import { integrations } from "@gmacko/config";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { PostHogProvider } from "@gmacko/analytics/web";
+import { syncUser } from "~/lib/analytics"; // Dataflare, started by initAnalytics() in src/client.tsx
 
 export function Providers({ children, queryClient }) {
-  const app = <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-  return integrations.posthog ? <PostHogProvider>{app}</PostHogProvider> : app;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AnalyticsIdentity /> {/* syncUser(session user id or null) */}
+      {children}
+    </QueryClientProvider>
+  );
 }
 ```
 
@@ -533,7 +538,6 @@ import { integrations } from "@gmacko/config";
 export function Providers({ children }) {
   useEffect(() => {
     if (integrations.sentry) initSentry();
-    if (integrations.posthog) initPostHog();
   }, []);
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
@@ -550,7 +554,8 @@ import { z } from "zod";
 export const env = createEnv({
   clientPrefix: "VITE_",
   client: {
-    ...(integrations.posthog && { VITE_POSTHOG_KEY: z.string() }),
+    VITE_DATAFLARE_HOST: z.string().optional(),
+    VITE_DATAFLARE_PROJECT: z.string().optional(),
     ...(integrations.sentry && { VITE_SENTRY_DSN: z.string().url().optional() }),
   },
   runtimeEnv: import.meta.env,

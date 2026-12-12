@@ -50,6 +50,7 @@ const TOOL_NAMES = [
   "delete_post",
   "get_preferences",
   "update_preferences",
+  "provide_feedback",
 ];
 
 describe("listOperatorTools", () => {
@@ -83,6 +84,7 @@ describe("listOperatorTools", () => {
       delete_post: "posts.remove",
       get_preferences: "settings.getPreferences",
       update_preferences: "settings.updatePreferences",
+      provide_feedback: "feedback.submit",
     } satisfies Record<string, string | null>;
     const endpoints: ReadonlyMap<string, string | null> = new Map(
       Object.entries(endpointOf),
@@ -284,5 +286,29 @@ describe("executeOperatorTool", () => {
     await expect(
       executeOperatorTool(client(adminKey), "get_preferences"),
     ).resolves.toContain('"theme": "dark"');
+  });
+
+  it("files feedback, and says so when the app has no tracker configured", async () => {
+    await expect(
+      executeOperatorTool(client(adminKey), "provide_feedback", {
+        kind: "friction",
+        title: "get_post needs a slug lookup",
+        body: "I only had the post's title.",
+      }),
+    ).rejects.toThrow("Feedback is not configured for this app");
+    await expect(
+      executeOperatorTool(client(readKey), "provide_feedback", {
+        kind: "bug",
+        title: "x",
+        body: "y",
+      }),
+    ).rejects.toThrow("Forbidden (scope)");
+    await expect(
+      executeOperatorTool(client(adminKey), "provide_feedback", {
+        kind: "rant",
+        title: "x",
+        body: "y",
+      }),
+    ).rejects.toThrow(/Invalid arguments for provide_feedback/);
   });
 });

@@ -15,28 +15,25 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   audit:
     name: Vulnerability Audit
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Run audit
         run: pnpm audit --prod
@@ -56,23 +53,23 @@ jobs:
 
   outdated:
     name: Outdated Check
-    runs-on: ubuntu-latest
+    # CREA-17: informational only (it never fails), so the weekly schedule and
+    # manual runs report it; dependency PRs keep the audit and bundle size.
+    if: github.event_name != 'pull_request'
+    runs-on: apps
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Check outdated dependencies
         run: |
@@ -89,24 +86,21 @@ jobs:
 
   bundle-size:
     name: Bundle Size Check
-    runs-on: ubuntu-latest
+    runs-on: apps
     timeout-minutes: 20
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout
         uses: https://git.forgegraf.com/gmackie/ci-actions/checkout@9681ef93e12f50014fd38c9b3eba320a87c8b80e
 
-      - name: Setup pnpm
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-pnpm@9681ef93e12f50014fd38c9b3eba320a87c8b80e
-
-      - name: Setup Node.js
-        uses: https://git.forgegraf.com/gmackie/ci-actions/setup-node@9681ef93e12f50014fd38c9b3eba320a87c8b80e
+      # Node + pnpm (packageManager), the runner's /pnpm-store mount (npm
+      # mirror fallback), install with retries, Turbo remote-cache env.
+      - name: Setup toolchain and install
+        uses: https://git.forgegraf.com/gmackie/ci-actions/fleet/setup@31e1b88c7612f5847acfef02bb9598238fa155e2
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          registry-token: ${{ secrets.FG_REGISTRY_TOKEN }}
+          turbo-token: ${{ secrets.TURBO_TOKEN }}
+          turbo-team: ci
 
       - name: Build
         run: pnpm build

@@ -8,7 +8,9 @@ import {
   type AppConfigShape,
   defaultFeatures,
   type FeatureFlags,
+  type FeedbackConfig,
 } from "@gmacko/api";
+import { resolveNathanConfig } from "@gmacko/auth/nathan";
 import { Stage as StageSchema } from "@gmacko/domain/health";
 import { Schema } from "effect";
 
@@ -40,6 +42,10 @@ export const Bindings = Schema.Struct({
   AUTH_GOOGLE_URL: Optional,
   AUTH_GOOGLE_TOKEN_URL: Optional,
   AUTH_APPLE_URL: Optional,
+  /** Nathan's issuer (e.g. https://id.gmac.io/api/auth); with the two below, or none of the three. */
+  NATHAN_ISSUER: Optional,
+  NATHAN_CLIENT_ID: Optional,
+  NATHAN_CLIENT_SECRET: Optional,
   BYPASS_MAGIC_LINK: Optional,
   OTEL_EXPORTER_OTLP_ENDPOINT: Optional,
   /** `key=value,key2=value2`, as the OTel spec defines it. */
@@ -48,6 +54,16 @@ export const Bindings = Schema.Struct({
   STRIPE_SECRET_KEY: Optional,
   /** Stripe's signing secret for `POST /api/webhooks/stripe`; unset → the route answers 503. */
   STRIPE_WEBHOOK_SECRET: Optional,
+  /** Kanbanger API key for `provide_feedback`; with KANBANGER_PROJECT_ID, or feedback is off. */
+  KANBANGER_API_KEY: Optional,
+  /** UUID of the Kanbanger project feedback is filed in. */
+  KANBANGER_PROJECT_ID: Optional,
+  /** Defaults to `https://tasks.gmac.io/graphql`. */
+  KANBANGER_GRAPHQL_ENDPOINT: Optional,
+  /** Dataflare collector origin for server-side capture (and the `/_glass` proxy's target). */
+  DATAFLARE_HOST: Optional,
+  /** Dataflare project id; unset → the Worker captures nothing. */
+  DATAFLARE_PROJECT: Optional,
 });
 export type Bindings = typeof Bindings.Type;
 
@@ -62,13 +78,22 @@ const OAUTH_PAIRS = [
 
 const present = (env: Bindings, key: keyof Bindings): boolean => {
   const value = env[key];
-  return value !== undefined && value.length > 0;
+  // Trimmed like resolveNathanConfig, so whitespace never counts as set.
+  return value !== undefined && value.trim().length > 0;
 };
 
+/** Nathan counts as a provider only when all three of its settings are set. */
+const NATHAN_KEYS = [
+  "NATHAN_ISSUER",
+  "NATHAN_CLIENT_ID",
+  "NATHAN_CLIENT_SECRET",
+] as const satisfies ReadonlyArray<keyof Bindings>;
+
 /**
- * What a strict stage is missing: `AUTH_SECRET`, one complete OAuth pair
- * (half a pair is not a provider), and the Stripe secrets when the Stripe
- * feature is on. Empty when everything is there or the stage is permissive.
+ * What a strict stage is missing: `AUTH_SECRET`, one complete OAuth provider
+ * (half a pair is not a provider; Nathan needs all three settings), and the
+ * Stripe secrets when the Stripe feature is on. Empty when everything is
+ * there or the stage is permissive.
  */
 export const requiredSecrets = (
   env: Bindings,
@@ -80,9 +105,10 @@ export const requiredSecrets = (
   if (
     !OAUTH_PAIRS.some(
       ([id, secret]) => present(env, id) && present(env, secret),
-    )
+    ) &&
+    !NATHAN_KEYS.every((key) => present(env, key))
   ) {
-    const pairs = OAUTH_PAIRS.map((pair) => pair.join("+"));
+    const pairs = [...OAUTH_PAIRS, NATHAN_KEYS].map((pair) => pair.join("+"));
     missing.push(
       `one OAuth provider pair (${pairs.slice(0, -1).join(", ")} or ${pairs.at(-1)})`,
     );
@@ -93,6 +119,28 @@ export const requiredSecrets = (
     }
   }
   return missing;
+};
+
+const DEFAULT_KANBANGER_ENDPOINT = "https://tasks.gmac.io/graphql";
+
+/**
+ * Where feedback goes: both the key and the project, or nowhere. Half a
+ * configuration is not an error (feedback is optional); the endpoint then
+ * answers 503 `not-configured`, the same as none.
+ */
+const feedbackConfig = (env: Bindings): FeedbackConfig | undefined => {
+  const apiKey = env.KANBANGER_API_KEY?.trim();
+  const projectId = env.KANBANGER_PROJECT_ID?.trim();
+  if (!apiKey || !projectId) return undefined;
+  const endpoint =
+    env.KANBANGER_GRAPHQL_ENDPOINT?.trim() || DEFAULT_KANBANGER_ENDPOINT;
+  if (new URL(endpoint).protocol !== "https:" && env.STAGE !== "development") {
+    // The key travels in the request; never over plain http once deployed.
+    throw new Error(
+      `KANBANGER_GRAPHQL_ENDPOINT must be https outside development (STAGE is "${env.STAGE}").`,
+    );
+  }
+  return { endpoint, apiKey, projectId };
 };
 
 const truthy = (value: string | undefined): boolean =>
@@ -153,6 +201,13 @@ export const fromBindings = (
   const baseUrl = env.PORTLESS_URL ?? env.APP_URL ?? "http://localhost:3001";
   const productionUrl = env.APP_URL ?? baseUrl;
   const bypassMagicLink = truthy(env.BYPASS_MAGIC_LINK);
+  // Throws on a partial Nathan configuration (some but not all three set)
+  // or a non-https issuer, so the Worker fails at load like the checks above.
+  const nathan = resolveNathanConfig({
+    issuer: env.NATHAN_ISSUER,
+    clientId: env.NATHAN_CLIENT_ID,
+    clientSecret: env.NATHAN_CLIENT_SECRET,
+  });
   if (bypassMagicLink && env.STAGE !== "development") {
     // The bypass prints sign-in links to the log instead of emailing them,
     // which is a full auth bypass for anyone who can read the log. Never
@@ -192,19 +247,29 @@ export const fromBindings = (
               url: env.AUTH_APPLE_URL,
             }
           : undefined,
+      nathan,
     },
     otlp: {
       endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
       headers: parseHeaders(env.OTEL_EXPORTER_OTLP_HEADERS),
     },
     features,
+    feedback: feedbackConfig(env),
   };
 };
 
-/** What the web app reads beyond `AppConfig`: the Stripe webhook secret and the CSP `connect-src` extras. */
+/**
+ * What the web app reads beyond `AppConfig`: the Stripe webhook secret,
+ * Dataflare's server settings and the CSP `connect-src` extras.
+ */
 export interface WebConfig {
   readonly stripeWebhookSecret: string | undefined;
-  /** Origins the browser may call besides its own: PostHog, Sentry ingest. */
+  /** Server-side capture (`DataflareCapture`, the `/_glass` proxy). */
+  readonly dataflare: {
+    readonly host: string | undefined;
+    readonly project: string | undefined;
+  };
+  /** Origins the browser may call besides its own: Dataflare, Sentry ingest. */
   readonly connectSrc: ReadonlyArray<string>;
 }
 
@@ -223,17 +288,19 @@ export const webFromBindings = (
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   bindings: unknown,
   client: {
-    readonly posthogHost: string | undefined;
     readonly sentryDsn: string | undefined;
+    /** `VITE_DATAFLARE_HOST`; a relative "/_glass" adds nothing (same origin). */
+    readonly dataflareHost?: string | undefined;
   },
 ): WebConfig => {
   const env = Schema.decodeUnknownSync(Bindings)(bindings);
   const connectSrc = [
-    originOf(client.posthogHost ?? "https://us.i.posthog.com"),
+    originOf(client.dataflareHost),
     originOf(client.sentryDsn),
   ].filter((origin): origin is string => origin !== undefined);
   return {
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+    dataflare: { host: env.DATAFLARE_HOST, project: env.DATAFLARE_PROJECT },
     connectSrc: Array.from(new Set(connectSrc)),
   };
 };

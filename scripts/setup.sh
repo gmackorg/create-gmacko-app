@@ -48,9 +48,13 @@ echo "==================================="
 echo ""
 echo "Next steps:"
 echo "  1. Run 'pnpm bootstrap:local' for the guided local bootstrap path"
-echo "  2. The repo installs @forgegraph/cli locally, so 'pnpm forge:*' should work after setup."
-echo "     If you also want the published CLI outside this repo, run:"
-echo "     pnpm dlx @forgegraph/cli@latest --help"
-echo "  3. Run 'pnpm forge:doctor' once forge is available"
-echo "  4. Run 'pnpm dev' to start development servers"
+echo "  2. Run 'pnpm dev' to start development servers"
+# ForgeGraph is opt-in (create-gmacko-app --forgegraph): .forgegraph.yaml and
+# the forge:* scripts exist only in apps that enabled it.
+if [ -f .forgegraph.yaml ]; then
+  echo "  3. The repo installs @forgegraph/cli locally, so 'pnpm forge:*' should work after setup."
+  echo "     If you also want the published CLI outside this repo, run:"
+  echo "     pnpm dlx @forgegraph/cli@latest --help"
+  echo "  4. Run 'pnpm forge:doctor' once forge is available"
+fi
 echo ""
