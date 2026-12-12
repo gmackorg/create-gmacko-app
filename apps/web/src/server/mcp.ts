@@ -171,6 +171,15 @@ export const mcpRequestHandler =
       return challenge(endpoint.resource, true);
     }
 
+    // Closing a fresh 200 event stream on every request makes MCP clients
+    // reconnect forever. A stateless server declines this optional stream.
+    if (request.method === "GET") {
+      return new Response(null, {
+        status: 405,
+        headers: { allow: "POST, DELETE", "cache-control": "no-store" },
+      });
+    }
+
     const server = buildServer(endpoint, match[1], token.scopes);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
