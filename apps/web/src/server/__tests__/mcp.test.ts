@@ -120,6 +120,27 @@ interface ToolResult {
 }
 
 describe("/mcp", () => {
+  it("declines the optional GET stream without breaking OAuth discovery", async () => {
+    const { bearer } = await seedToken(["workspace:read"]);
+    const get = (headers: HeadersInit) =>
+      handler(new Request(resource, { headers }));
+
+    const challenge = await get({ accept: "text/event-stream" });
+    expect(challenge.status).toBe(401);
+    expect(challenge.headers.get("www-authenticate")).toContain(
+      "resource_metadata=",
+    );
+
+    const response = await get({
+      authorization: `Bearer ${bearer}`,
+      accept: "text/event-stream",
+    });
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("POST, DELETE");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.body).toBeNull();
+  });
+
   it("challenges with the resource metadata URL, and invalid_token for a bad token", async () => {
     const anonymous = await rpc(null, "tools/list");
     expect(anonymous.status).toBe(401);
